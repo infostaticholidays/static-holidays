@@ -25,6 +25,16 @@ function getMonthDates(month: string) {
   return { start, end };
 }
 
+// Owner payout is in the month AFTER the holiday check-in month.
+function getPayoutDate(month: string) {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const payoutDate = new Date(year, monthNumber, 1);
+
+  return `${payoutDate.getFullYear()}-${String(
+    payoutDate.getMonth() + 1
+  ).padStart(2, "0")}-01`;
+}
+
 function formatCurrency(value: number | string | null | undefined) {
   const amount = Number(value || 0);
 
@@ -120,7 +130,7 @@ export default function Finance() {
           return;
         }
 
-        // The account month is the SAME month as the booking check-in.
+        // Account month is based on the holiday check-in month.
         // Example: December selected = December check-ins.
         const { start, end } = getMonthDates(selectedMonth);
 
@@ -159,7 +169,7 @@ export default function Finance() {
         let loadedProfiles: Profile[] = [];
         let loadedExtras: Extra[] = [];
 
-        // Load properties for the selected month's bookings.
+        // Load properties for this month's bookings.
         if (propertyIds.length > 0) {
           const { data, error } = await supabase
             .from("properties")
@@ -328,7 +338,8 @@ export default function Finance() {
     year: "numeric",
   });
 
-  const payoutDate = formatDate(`${selectedMonth}-01`);
+  // Payout is on the 1st of the following month.
+  const payoutDate = formatDate(getPayoutDate(selectedMonth));
 
   const cardStyle: React.CSSProperties = {
     background: "#ffffff",
@@ -401,7 +412,8 @@ export default function Finance() {
 
         <p style={{ marginTop: "12px", marginBottom: 0 }}>
           <strong>{selectedMonthName}</strong> accounts are based on bookings
-          with a check-in date in this month. Payment due date shown:
+          with a check-in date in this month. Owners are paid the following
+          month. Payment due date:
           <strong> {payoutDate}</strong>.
         </p>
       </div>
@@ -463,14 +475,14 @@ export default function Finance() {
         </div>
       )}
 
-      {/* Finance content */}
+      {/* Business income */}
       {!loading && !accessDenied && activeTab === "income" && (
         <div style={cardStyle}>
           <h2>Static Holidays Business Income</h2>
 
           <p>
             Business income for {selectedMonthName}. These figures will be
-            connected to the actual payment and accounting records.
+            connected to actual payment and accounting records.
           </p>
 
           <div
@@ -573,11 +585,11 @@ export default function Finance() {
                 marginBottom: "20px",
               }}
             >
-              <strong>Payment date for this account: {payoutDate}</strong>
+              <strong>Owner payment due: {payoutDate}</strong>
               <p style={{ marginBottom: 0 }}>
-                This is the payment date for the selected month, not the
-                following month. Payment tracking and commission deductions
-                will be added after the accounting records are set up.
+                Bookings for {selectedMonthName} are paid in the following
+                month. Early bookings and last-minute bookings are both
+                included in the month the holiday check-in takes place.
               </p>
             </div>
 
@@ -704,30 +716,32 @@ export default function Finance() {
                         <div style={{ marginTop: "16px" }}>
                           <strong>Guest extras</strong>
 
-                          {booking.bookingExtras.map((extra: Extra, index: number) => (
-                            <div
-                              key={extra.id || index}
-                              style={{
-                                display: "flex",
-                                justifyContent: "space-between",
-                                gap: "12px",
-                                flexWrap: "wrap",
-                                padding: "8px 0",
-                                borderBottom: "1px solid #e5e7eb",
-                              }}
-                            >
-                              <span>
-                                {extra.extra_name || "Extra"}
-                                {Number(extra.quantity || 1) > 1
-                                  ? ` × ${extra.quantity}`
-                                  : ""}
-                              </span>
+                          {booking.bookingExtras.map(
+                            (extra: Extra, index: number) => (
+                              <div
+                                key={extra.id || index}
+                                style={{
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  gap: "12px",
+                                  flexWrap: "wrap",
+                                  padding: "8px 0",
+                                  borderBottom: "1px solid #e5e7eb",
+                                }}
+                              >
+                                <span>
+                                  {extra.extra_name || "Extra"}
+                                  {Number(extra.quantity || 1) > 1
+                                    ? ` × ${extra.quantity}`
+                                    : ""}
+                                </span>
 
-                              <span>
-                                {formatCurrency(extra.line_total)}
-                              </span>
-                            </div>
-                          ))}
+                                <span>
+                                  {formatCurrency(extra.line_total)}
+                                </span>
+                              </div>
+                            )
+                          )}
 
                           <p style={{ marginBottom: 0 }}>
                             <strong>Extras total: </strong>
