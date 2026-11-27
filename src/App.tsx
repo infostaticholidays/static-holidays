@@ -43,6 +43,7 @@ import CookiePolicy from "./pages/CookiePolicy";
 import OwnerTerms from "./pages/OwnerTerms";
 import ResetPassword from "./pages/ResetPassword";
 import AdminDocumentReview from "./pages/AdminDocumentReview";
+import Finance from "./pages/Finance";
 import CookieConsent from "./components/CookieConsent";
 import PropertyExtras from "./pages/PropertyExtras";
 
@@ -205,7 +206,10 @@ export default function App() {
   path="/admin/document-review"
   element={<AdminDocumentReview />}
 />
-          
+    <Route
+  path="/admin/finance"
+  element={<Finance />}
+/>      
 
           <Route path="*" element={<NotFound />} />
         </Routes>
