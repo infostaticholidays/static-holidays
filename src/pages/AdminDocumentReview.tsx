@@ -405,6 +405,21 @@ export default function AdminDocumentReview() {
             {loadingDocs ? "Refreshing..." : "↻ Refresh documents"}
           </button>
         </div>
+        <a
+  href="/admin/finance"
+  style={{
+    display: "inline-block",
+    margin: "16px 0",
+    padding: "12px 18px",
+    background: "#176b50",
+    color: "#ffffff",
+    borderRadius: "10px",
+    textDecoration: "none",
+    fontWeight: 600,
+  }}
+>
+  💷 Finance & Monthly Accounts
+</a>
 
         <section className="admin-stats">
           <div className="admin-stat">
