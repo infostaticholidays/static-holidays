@@ -46,6 +46,7 @@ import AdminDocumentReview from "./pages/AdminDocumentReview";
 import Finance from "./pages/Finance";
 import CookieConsent from "./components/CookieConsent";
 import PropertyExtras from "./pages/PropertyExtras";
+import HostSubscriptions from "./pages/HostSubscriptions";
 
 function NotFound() {
   return (
@@ -170,7 +171,10 @@ export default function App() {
             path="/host-dashboard"
             element={<HostDashboard />}
           />
-
+<Route
+  path="/host-subscriptions"
+  element={<HostSubscriptions />}
+/>
           <Route
             path="/dashboard"
             element={<HostDashboard />}
