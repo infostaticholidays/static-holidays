@@ -358,7 +358,83 @@ export default function HostSubscriptions() {
           {notice}
         </div>
       )}
+      {checkoutSucceeded && (
+        <section
+          role="status"
+          style={{
+            background: "#f0fdf4",
+            border: "2px solid #86efac",
+            borderRadius: 16,
+            padding: 28,
+            marginBottom: 24,
+            textAlign: "center",
+          }}
+        >
+          {membershipConfirmed ? (
+            <>
+              <div style={{ fontSize: 42 }}>🎉</div>
 
+              <h2 style={{ color: "#166534", marginBottom: 10 }}>
+                Thank you for joining Static Holidays!
+              </h2>
+
+              <p style={{ fontSize: 18, fontWeight: 700 }}>
+                Your {currentPlan?.name ?? "Host"} membership is active.
+              </p>
+
+              <p style={{ color: "#374151", lineHeight: 1.7 }}>
+                Welcome aboard! Thank you for becoming part of our
+                host community. Your membership benefits are now
+                available, and you can manage your properties and
+                bookings from your Owners Dashboard.
+              </p>
+
+              <Link
+                to="/host-dashboard"
+                style={{
+                  display: "inline-block",
+                  marginTop: 12,
+                  padding: "14px 24px",
+                  borderRadius: 8,
+                  background: "#166534",
+                  color: "#ffffff",
+                  textDecoration: "none",
+                  fontWeight: 700,
+                }}
+              >
+                Go to Owners Dashboard
+              </Link>
+            </>
+          ) : (
+            <>
+              <h2 style={{ color: "#166534" }}>
+                Thank you for your payment!
+              </h2>
+
+              <p>
+                We're confirming your membership. Please allow a
+                moment for your subscription to become active.
+              </p>
+
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                style={{
+                  padding: "12px 20px",
+                  border: 0,
+                  borderRadius: 8,
+                  background: "#166534",
+                  color: "#ffffff",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                Refresh membership status
+              </button>
+            </>
+          )}
+        </section>
+      )}
       <section
         style={{
           background: "#f0fdf4",
