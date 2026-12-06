@@ -1,3 +1,5 @@
+
+
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -146,15 +148,15 @@ const styles: Record<string, React.CSSProperties> = {
     flexDirection: "column",
     gap: 8,
   },
- brand: {
-  display: "flex",
-  alignItems: "center",
-  width: "100%",
-  boxSizing: "border-box",
-  padding: "0 12px",
-  marginBottom: 28,
-  minHeight: 60,
-},
+  brand: {
+    display: "flex",
+    alignItems: "center",
+    width: "100%",
+    boxSizing: "border-box",
+    padding: "0 12px",
+    marginBottom: 28,
+    minHeight: 60,
+  },
   navItem: {
     display: "block",
     width: "100%",
@@ -284,17 +286,19 @@ export default function HostDashboard() {
 
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
-  
-const [editingDetails, setEditingDetails] = useState(false);
-const [savingDetails, setSavingDetails] = useState(false);
 
-const [detailsForm, setDetailsForm] = useState({
-  full_name: "",
-  email: "",
-  phone: "",
-  address: "",
-});
+  // Membership is read from host_subscriptions, not profiles.plan.
+  const [membership, setMembership] = useState<any>(null);
 
+  const [editingDetails, setEditingDetails] = useState(false);
+  const [savingDetails, setSavingDetails] = useState(false);
+
+  const [detailsForm, setDetailsForm] = useState({
+    full_name: "",
+    email: "",
+    phone: "",
+    address: "",
+  });
 
   const [bookingMode, setBookingMode] =
     useState<"manual" | "automatic">("manual");
@@ -358,13 +362,46 @@ const [detailsForm, setDetailsForm] = useState({
         }
 
         setProfile(profileData);
-        
-setDetailsForm({
-  full_name: profileData.full_name ?? "",
-  email: currentUser.email ?? "",
-  phone: profileData.phone ?? "",
-  address: profileData.address ?? "",
-});
+
+        // Read the signed-in host's subscription from the membership table.
+        // A membership lookup error must not prevent the rest of the
+        // dashboard from loading.
+        const membershipResult = await supabase
+          .from("host_subscriptions")
+          .select("plan_id, billing_interval, status")
+          .eq("user_id", currentUser.id)
+          .maybeSingle();
+
+        if (!mountedCheck()) return;
+
+        if (membershipResult.error) {
+          console.error(
+            "Membership could not be loaded:",
+            membershipResult.error
+          );
+          setMembership(null);
+        } else {
+          const savedMembership = membershipResult.data;
+          const membershipStatus = String(
+            savedMembership?.status ?? ""
+          ).toLowerCase();
+
+          if (
+            savedMembership &&
+            ["active", "trialing"].includes(membershipStatus)
+          ) {
+            setMembership(savedMembership);
+          } else {
+            setMembership(null);
+          }
+        }
+
+        setDetailsForm({
+          full_name: profileData.full_name ?? "",
+          email: currentUser.email ?? "",
+          phone: profileData.phone ?? "",
+          address: profileData.address ?? "",
+        });
 
         setBookingMode(
           profileData.booking_mode === "automatic" ? "automatic" : "manual"
@@ -462,11 +499,12 @@ setDetailsForm({
           setConversations(conversationResult.data ?? []);
         }
 
-      const reviewResult = await supabase
-  .from("reviews")
-  .select("*")
-  .eq("reviewed_user_id", currentUser.id)
-  .eq("review_type", "guest_to_owner");
+        const reviewResult = await supabase
+          .from("reviews")
+          .select("*")
+          .eq("reviewed_user_id", currentUser.id)
+          .eq("review_type", "guest_to_owner");
+
         if (!mountedCheck()) return;
 
         if (reviewResult.error) {
@@ -498,26 +536,31 @@ setDetailsForm({
     };
   }, [loadDashboard]);
 
-  const currentPlan = getPlanId(profile?.plan);
+  // Only an active or trialling subscription can give a paid membership.
+  // If no valid paid subscription exists, the host is on the free plan.
+  const currentPlan: PlanId = membership
+    ? getPlanId(membership.plan_id)
+    : "host";
+
   const sortedGuestReviews = [...reviews].sort(
-  (a, b) =>
-    new Date(b.created_at).getTime() -
-    new Date(a.created_at).getTime()
-);
+    (a, b) =>
+      new Date(b.created_at).getTime() -
+      new Date(a.created_at).getTime()
+  );
 
-const displayedGuestReviews = showAllGuestReviews
-  ? sortedGuestReviews
-  : sortedGuestReviews.slice(0, 3);
+  const displayedGuestReviews = showAllGuestReviews
+    ? sortedGuestReviews
+    : sortedGuestReviews.slice(0, 3);
 
-const averageGuestRating =
-  reviews.length > 0
-    ? (
-        reviews.reduce(
-          (total, review) => total + (Number(review.rating) || 0),
-          0
-        ) / reviews.length
-      ).toFixed(1)
-    : "0.0";
+  const averageGuestRating =
+    reviews.length > 0
+      ? (
+          reviews.reduce(
+            (total, review) => total + (Number(review.rating) || 0),
+            0
+          ) / reviews.length
+        ).toFixed(1)
+      : "0.0";
 
   const isVerified = Boolean(
     profile?.id_verified && profile?.insurance_verified
@@ -537,7 +580,7 @@ const averageGuestRating =
     return total + (Number.isFinite(amount) ? amount : 0);
   }, 0);
 
-  // Preserve existing membership commission rates.
+  // Preserve the existing commission rates for each membership.
   const commissionRate =
     currentPlan === "elite" ? 0.01 : currentPlan === "super" ? 0.05 : 0.12;
 
@@ -571,68 +614,68 @@ const averageGuestRating =
     }
   };
 
-const handleSaveDetails = async () => {
-  if (!user?.id) {
-    setPageError("Please sign in again.");
-    return;
-  }
-
-  if (!detailsForm.full_name.trim()) {
-    setPageError("Please enter your full name.");
-    return;
-  }
-
-  setSavingDetails(true);
-  setPageError("");
-  setNotice("");
-
-  try {
-    const newEmail = detailsForm.email.trim();
-
-    if (!newEmail) {
-      throw new Error("Please enter your email address.");
+  const handleSaveDetails = async () => {
+    if (!user?.id) {
+      setPageError("Please sign in again.");
+      return;
     }
 
-    if (newEmail !== user.email) {
-      const { error: emailError } = await supabase.auth.updateUser({
-        email: newEmail,
-      });
-
-      if (emailError) throw emailError;
+    if (!detailsForm.full_name.trim()) {
+      setPageError("Please enter your full name.");
+      return;
     }
 
-    const { data, error } = await supabase
-      .from("profiles")
-      .update({
-        full_name: detailsForm.full_name.trim(),
-        phone: detailsForm.phone.trim(),
-        address: detailsForm.address.trim(),
-      })
-      .eq("id", user.id)
-      .select("full_name, phone, address")
-      .single();
+    setSavingDetails(true);
+    setPageError("");
+    setNotice("");
 
-    if (error) throw error;
+    try {
+      const newEmail = detailsForm.email.trim();
 
-    setProfile((previous: any) => ({
-      ...previous,
-      ...data,
-    }));
+      if (!newEmail) {
+        throw new Error("Please enter your email address.");
+      }
 
-    setEditingDetails(false);
+      if (newEmail !== user.email) {
+        const { error: emailError } = await supabase.auth.updateUser({
+          email: newEmail,
+        });
 
-    setNotice(
-      newEmail !== user.email
-        ? "Your details have been saved. Please check your new email inbox for a confirmation link."
-        : "Your personal details have been saved successfully."
-    );
-  } catch (error) {
-    console.error("Saving host details failed:", error);
-    setPageError(getErrorMessage(error));
-  } finally {
-    setSavingDetails(false);
-  }
-};
+        if (emailError) throw emailError;
+      }
+
+      const { data, error } = await supabase
+        .from("profiles")
+        .update({
+          full_name: detailsForm.full_name.trim(),
+          phone: detailsForm.phone.trim(),
+          address: detailsForm.address.trim(),
+        })
+        .eq("id", user.id)
+        .select("full_name, phone, address")
+        .single();
+
+      if (error) throw error;
+
+      setProfile((previous: any) => ({
+        ...previous,
+        ...data,
+      }));
+
+      setEditingDetails(false);
+
+      setNotice(
+        newEmail !== user.email
+          ? "Your details have been saved. Please check your new email inbox for a confirmation link."
+          : "Your personal details have been saved successfully."
+      );
+    } catch (error) {
+      console.error("Saving host details failed:", error);
+      setPageError(getErrorMessage(error));
+    } finally {
+      setSavingDetails(false);
+    }
+  };
 
   // Existing membership checkout: keep using create-plan-checkout.
   const handlePlanUpgrade = async (planId: PlanId) => {
@@ -744,21 +787,21 @@ const handleSaveDetails = async () => {
           fontFamily: "system-ui, sans-serif",
         }}
       >
-       <div style={{ textAlign: "center" }}>
-  <img
-    src="/Static%20Holidays%20Green%20Logo.png"
-    alt="Static Holidays"
-    style={{
-      display: "block",
-      width: "180px",
-      maxWidth: "100%",
-      height: "auto",
-      margin: "0 auto 12px",
-      objectFit: "contain",
-    }}
-  />
-  <strong>Loading your host dashboard…</strong>
-</div>
+        <div style={{ textAlign: "center" }}>
+          <img
+            src="/Static%20Holidays%20Green%20Logo.png"
+            alt="Static Holidays"
+            style={{
+              display: "block",
+              width: "180px",
+              maxWidth: "100%",
+              height: "auto",
+              margin: "0 auto 12px",
+              objectFit: "contain",
+            }}
+          />
+          <strong>Loading your host dashboard…</strong>
+        </div>
       </div>
     );
   }
@@ -797,24 +840,24 @@ const handleSaveDetails = async () => {
     );
   }
 
-   return (
+  return (
     <div style={styles.page}>
       <aside style={styles.sidebar}>
-  <div style={styles.brand}>
-    <img
-      src="/Static%20Holidays%20Green%20Logo.png"
-      alt="Static Holidays"
-      style={{
-        display: "block",
-        width: "100%",
-        maxWidth: "190px",
-        maxHeight: "65px",
-        height: "auto",
-        objectFit: "contain",
-        objectPosition: "left center",
-      }}
-    />
-  </div>
+        <div style={styles.brand}>
+          <img
+            src="/Static%20Holidays%20Green%20Logo.png"
+            alt="Static Holidays"
+            style={{
+              display: "block",
+              width: "100%",
+              maxWidth: "190px",
+              maxHeight: "65px",
+              height: "auto",
+              objectFit: "contain",
+              objectPosition: "left center",
+            }}
+          />
+        </div>
 
         <nav
           aria-label="Host dashboard navigation"
@@ -876,7 +919,6 @@ const handleSaveDetails = async () => {
           >
             ☆ &nbsp; Reviews
           </button>
-         
         </nav>
 
         <div style={{ marginTop: "auto", padding: "24px 12px 0" }}>
@@ -990,7 +1032,6 @@ const handleSaveDetails = async () => {
           </div>
         )}
 
-     
         <section style={{ ...styles.card, marginBottom: 20 }}>
           <h2 style={styles.sectionTitle}>My personal details</h2>
 
@@ -1154,7 +1195,6 @@ const handleSaveDetails = async () => {
           </button>
         </section>
 
-
         {!isVerified && (
           <section
             style={{
@@ -1177,7 +1217,6 @@ const handleSaveDetails = async () => {
                 Complete your identity and insurance checks to help keep
                 Static Holidays safe and trustworthy.
               </div>
-             
             </div>
             <button
               type="button"
@@ -1330,31 +1369,31 @@ const handleSaveDetails = async () => {
                     {property.location || property.address || "Location not added"}
                   </p>
 
-         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-  <button
-    type="button"
-    style={styles.secondaryButton}
-    onClick={() => goTo(`/edit-property/${property.id}`)}
-  >
-    Edit listing
-  </button>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    <button
+                      type="button"
+                      style={styles.secondaryButton}
+                      onClick={() => goTo(`/edit-property/${property.id}`)}
+                    >
+                      Edit listing
+                    </button>
 
-  <button
-    type="button"
-    style={styles.secondaryButton}
-    onClick={() => goTo(`/property-calendar/${property.id}`)}
-  >
-    Calendar
-  </button>
+                    <button
+                      type="button"
+                      style={styles.secondaryButton}
+                      onClick={() => goTo(`/property-calendar/${property.id}`)}
+                    >
+                      Calendar
+                    </button>
 
-  <button
-    type="button"
-    style={styles.primaryButton}
-    onClick={() => goTo(`/property-extras/${property.id}`)}
-  >
-    Optional Extras
-  </button>
-</div>
+                    <button
+                      type="button"
+                      style={styles.primaryButton}
+                      onClick={() => goTo(`/property-extras/${property.id}`)}
+                    >
+                      Optional Extras
+                    </button>
+                  </div>
                 </article>
               ))}
             </div>
@@ -1836,7 +1875,7 @@ const handleSaveDetails = async () => {
                         <strong>
                           {status === "Active" && daysRemaining !== null
                             ? `${daysRemaining} day${daysRemaining === 1 ? "" : "s"}`
-                            : status === "Pending"
+                            : status === "Payment pending"
                               ? "Awaiting payment confirmation"
                               : status === "Expired"
                                 ? "Promotion ended"
@@ -1955,9 +1994,10 @@ const handleSaveDetails = async () => {
           <div style={styles.card}>
             {reviews.length === 0 ? (
               <p style={{ ...styles.muted, margin: 0 }}>
-         No guest reviews to display yet. Reviews will appear here after a guest has completed a stay and submitted a review.
+                No guest reviews to display yet. Reviews will appear here after
+                a guest has completed a stay and submitted a review.
               </p>
-           ) : (
+            ) : (
               <>
                 <p style={{ ...styles.muted, margin: "0 0 16px" }}>
                   ⭐ {averageGuestRating} / 5 average · {reviews.length}{" "}
@@ -1965,54 +2005,53 @@ const handleSaveDetails = async () => {
                 </p>
 
                 {displayedGuestReviews.map((review: any) => (
-                <article
-                  key={review.id}
-                  style={{
-                    padding: "14px 0",
-                    borderBottom: `1px solid ${BORDER}`,
-                  }}
-                >
-                  <div
+                  <article
+                    key={review.id}
                     style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 12,
-                      flexWrap: "wrap",
+                      padding: "14px 0",
+                      borderBottom: `1px solid ${BORDER}`,
                     }}
                   >
-                    <strong style={{ fontSize: 14 }}>
-                      {review.guest_name ||
-                        review.reviewer_name ||
-                        "Guest review"}
-                    </strong>
-                    <span style={{ color: "#a56a14", fontWeight: 800 }}>
-                      {review.rating != null
-                        ? `${"★".repeat(
-                            Math.max(
-                              0,
-                              Math.min(5, Math.round(Number(review.rating) || 0))
-                            )
-                          )} ${review.rating}/5`
-                        : "Rating not supplied"}
-                    </span>
-                  </div>
-                  <p
-                    style={{
-                      fontSize: 14,
-                      color: "#4c5951",
-                      lineHeight: 1.65,
-                      margin: "8px 0 0",
-                    }}
-                  >
-                    {review.comment ||
-                      review.review_text ||
-                      review.content ||
-                      "No written comment."}
-                  </p>
-                </article>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 12,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <strong style={{ fontSize: 14 }}>
+                        {review.guest_name ||
+                          review.reviewer_name ||
+                          "Guest review"}
+                      </strong>
+                      <span style={{ color: "#a56a14", fontWeight: 800 }}>
+                        {review.rating != null
+                          ? `${"★".repeat(
+                              Math.max(
+                                0,
+                                Math.min(5, Math.round(Number(review.rating) || 0))
+                              )
+                            )} ${review.rating}/5`
+                          : "Rating not supplied"}
+                      </span>
+                    </div>
+                    <p
+                      style={{
+                        fontSize: 14,
+                        color: "#4c5951",
+                        lineHeight: 1.65,
+                        margin: "8px 0 0",
+                      }}
+                    >
+                      {review.comment ||
+                        review.review_text ||
+                        review.content ||
+                        "No written comment."}
+                    </p>
+                  </article>
                 ))}
-                        
 
                 {sortedGuestReviews.length > 3 && (
                   <button
@@ -2029,7 +2068,6 @@ const handleSaveDetails = async () => {
                 )}
               </>
             )}
-            
           </div>
         </section>
 
