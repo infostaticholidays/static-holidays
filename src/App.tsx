@@ -46,7 +46,7 @@ import AdminDocumentReview from "./pages/AdminDocumentReview";
 import Finance from "./pages/Finance";
 import CookieConsent from "./components/CookieConsent";
 import PropertyExtras from "./pages/PropertyExtras";
-import HostSubscriptions from "./pages/HostSubscriptions";
+import HostSubscriptions from "./HostSubscriptions";
 
 function NotFound() {
   return (
