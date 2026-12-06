@@ -1,7 +1,13 @@
 
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { supabase } from "./integrations/supabase/client";
+import { createClient } from "@supabase/supabase-js";
+
+// Supabase connection for this page
+const supabase = createClient(
+  "https://bkxqcaffqqikykskptgp.supabase.co",
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJreHFjYWZmcXFpa3lrc2twdGdwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxOTQwNzEsImV4cCI6MjA5NDc3MDA3MX0.RUi0sMzIaJpNhKqJT09Vl8sN2sflu_HgEUC9nVlbZ64"
+);
 
 type PlanId = "free" | "super" | "elite";
 type BillingInterval = "monthly" | "yearly";
@@ -114,8 +120,7 @@ function calculateLoyalty(startedAt?: string | null) {
     return {
       years,
       title: "Lifetime Loyalty",
-      description:
-        "You have reached our five-year loyalty milestone.",
+      description: "You have reached our five-year loyalty milestone.",
     };
   }
 
@@ -123,8 +128,7 @@ function calculateLoyalty(startedAt?: string | null) {
     return {
       years,
       title: "Platinum Loyalty",
-      description:
-        "You have reached our three-year loyalty milestone.",
+      description: "You have reached our three-year loyalty milestone.",
     };
   }
 
@@ -132,8 +136,7 @@ function calculateLoyalty(startedAt?: string | null) {
     return {
       years,
       title: "Gold Loyalty",
-      description:
-        "You have reached our one-year loyalty milestone.",
+      description: "You have reached our one-year loyalty milestone.",
     };
   }
 
@@ -146,13 +149,14 @@ function calculateLoyalty(startedAt?: string | null) {
 }
 
 export default function HostSubscriptions() {
-    const [searchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const checkoutSucceeded = searchParams.get("success") === "true";
+
+  const [subscription, setSubscription] =
+    useState<Subscription | null>(null);
 
   const membershipConfirmed =
     subscription?.status?.toLowerCase() === "active";
-  const [subscription, setSubscription] =
-    useState<Subscription | null>(null);
 
   const [billing, setBilling] =
     useState<BillingInterval>("monthly");
@@ -265,11 +269,24 @@ export default function HostSubscriptions() {
           },
         });
 
-      if (checkoutError) throw checkoutError;
+      if (checkoutError) {
+        const message =
+          data?.error || checkoutError.message;
+        throw new Error(message);
+      }
+
+      if (data?.scheduled) {
+        setNotice(
+          data.message ||
+            "Your plan change has been scheduled for your next renewal."
+        );
+        return;
+      }
 
       if (!data?.url) {
         throw new Error(
-          "Checkout did not return a payment URL. Check that the checkout function is configured."
+          data?.error ||
+            "Checkout did not return a payment URL. Check that the checkout function is configured."
         );
       }
 
@@ -358,6 +375,7 @@ export default function HostSubscriptions() {
           {notice}
         </div>
       )}
+
       {checkoutSucceeded && (
         <section
           role="status"
@@ -435,6 +453,7 @@ export default function HostSubscriptions() {
           )}
         </section>
       )}
+
       <section
         style={{
           background: "#f0fdf4",
@@ -455,8 +474,7 @@ export default function HostSubscriptions() {
             </p>
 
             <p>
-              Membership status:{" "}
-              <strong>{subscription.status}</strong>
+              Membership status: <strong>{subscription.status}</strong>
             </p>
 
             <p>
@@ -752,7 +770,7 @@ export default function HostSubscriptions() {
                   {isCurrent
                     ? "Current membership"
                     : checkoutPlan === plan.id
-                      ? "Opening checkout…"
+                      ? "Processing…"
                       : plan.id === "free"
                         ? "Host Free"
                         : `Choose ${plan.name}`}
@@ -794,3 +812,4 @@ export default function HostSubscriptions() {
     </div>
   );
 }
+
