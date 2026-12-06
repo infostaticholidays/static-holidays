@@ -146,6 +146,11 @@ function calculateLoyalty(startedAt?: string | null) {
 }
 
 export default function HostSubscriptions() {
+    const [searchParams] = useSearchParams();
+  const checkoutSucceeded = searchParams.get("success") === "true";
+
+  const membershipConfirmed =
+    subscription?.status?.toLowerCase() === "active";
   const [subscription, setSubscription] =
     useState<Subscription | null>(null);
 
