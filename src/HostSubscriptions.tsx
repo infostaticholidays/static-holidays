@@ -1,14 +1,8 @@
 
+
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "./lib/supabase";
-
-
-// Supabase connection for this page
-const supabase = createClient(
-  "https://bkxqcaffqqikykskptgp.supabase.co",
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJreHFjYWZmcXFpa3lrc2twdGdwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxOTQwNzEsImV4cCI6MjA5NDc3MDA3MX0.RUi0sMzIaJpNhKqJT09Vl8sN2sflu_HgEUC9nVlbZ64"
-);
 
 type PlanId = "free" | "super" | "elite";
 type BillingInterval = "monthly" | "yearly";
@@ -163,9 +157,6 @@ export default function HostSubscriptions() {
     useState<BillingInterval>("monthly");
 
   const [loading, setLoading] = useState(true);
-  const [checkoutPlan, setCheckoutPlan] =
-    useState<PlanId | null>(null);
-
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -236,71 +227,19 @@ export default function HostSubscriptions() {
 
   const loyalty = calculateLoyalty(subscription?.started_at);
 
-  async function choosePlan(planId: PlanId) {
+  function choosePlan(planId: PlanId) {
     setError("");
-    setNotice("");
 
     if (planId === "free") {
       setNotice(
-        "Host Free costs nothing. If you are changing from a paid plan, please use your subscription billing portal or contact support."
+        "Host Free costs nothing. To change your current membership, please use the membership agreement in your Owners Dashboard."
       );
       return;
     }
 
-    setCheckoutPlan(planId);
-
-    try {
-      const {
-        data: { user },
-        error: authError,
-      } = await supabase.auth.getUser();
-
-      if (authError) throw authError;
-
-      if (!user) {
-        setError("Please sign in before choosing a plan.");
-        return;
-      }
-
-      const { data, error: checkoutError } =
-        await supabase.functions.invoke("create-plan-checkout", {
-          body: {
-            plan: planId,
-            billingInterval: billing,
-          },
-        });
-
-      if (checkoutError) {
-        const message =
-          data?.error || checkoutError.message;
-        throw new Error(message);
-      }
-
-      if (data?.scheduled) {
-        setNotice(
-          data.message ||
-            "Your plan change has been scheduled for your next renewal."
-        );
-        return;
-      }
-
-      if (!data?.url) {
-        throw new Error(
-          data?.error ||
-            "Checkout did not return a payment URL. Check that the checkout function is configured."
-        );
-      }
-
-      window.location.assign(data.url);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to start membership checkout."
-      );
-    } finally {
-      setCheckoutPlan(null);
-    }
+    setNotice(
+      "To change your membership securely, please return to your Owners Dashboard and use the membership agreement before continuing."
+    );
   }
 
   return (
@@ -374,6 +313,17 @@ export default function HostSubscriptions() {
           }}
         >
           {notice}
+          <p style={{ marginBottom: 0 }}>
+            <Link
+              to="/host-dashboard"
+              style={{
+                color: "#166534",
+                fontWeight: 700,
+              }}
+            >
+              Go to Owners Dashboard
+            </Link>
+          </p>
         </div>
       )}
 
@@ -619,6 +569,8 @@ export default function HostSubscriptions() {
 
         <p style={{ color: "#6b7280" }}>
           Compare the plans and choose monthly or annual billing.
+          Membership changes are completed securely through your
+          Owners Dashboard.
         </p>
 
         <div
@@ -754,7 +706,7 @@ export default function HostSubscriptions() {
 
                 <button
                   type="button"
-                  disabled={isCurrent || checkoutPlan !== null}
+                  disabled={isCurrent}
                   onClick={() => choosePlan(plan.id)}
                   style={{
                     marginTop: "auto",
@@ -770,11 +722,9 @@ export default function HostSubscriptions() {
                 >
                   {isCurrent
                     ? "Current membership"
-                    : checkoutPlan === plan.id
-                      ? "Processing…"
-                      : plan.id === "free"
-                        ? "Host Free"
-                        : `Choose ${plan.name}`}
+                    : plan.id === "free"
+                      ? "Host Free"
+                      : `View ${plan.name}`}
                 </button>
               </article>
             );
