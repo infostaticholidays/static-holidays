@@ -1,14 +1,20 @@
 
-
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
+
+const MEMBERSHIP_TERMS_VERSION = "2026-12-06";
 
 const MEMBERSHIP_TERMS =
   "I have read and agree to the Static Holidays membership terms. I understand that the plan, price and billing interval shown before confirmation are the ones I am choosing. Paid memberships renew automatically at the displayed price and billing interval until cancelled. I understand that a scheduled upgrade takes effect at the next renewal and does not charge an upgrade payment today. If I choose Host Free while on a paid membership, my paid membership remains active until the end of the current paid billing period and then ends. I confirm that I am authorised to make this membership change.";
 
 type PlanId = "host" | "super" | "elite";
 type BillingInterval = "monthly" | "yearly";
+
+type MembershipAction =
+  | "change_plan"
+  | "confirm_scheduled_change"
+  | "cancel_scheduled_change";
 
 type Plan = {
   id: PlanId;
@@ -30,6 +36,19 @@ type Promotion = {
   expires_at: string | null;
   created_at: string;
   amount_pence: number;
+};
+
+type MembershipStatus = {
+  success?: boolean;
+  hasPaidSubscription?: boolean;
+  currentPlan?: string;
+  currentBillingInterval?: string;
+  scheduledChangeExists?: boolean;
+  scheduledPlan?: string | null;
+  scheduledInterval?: string | null;
+  effectiveAt?: string | null;
+  currentPeriodEnd?: string | null;
+  cancelAtPeriodEnd?: boolean;
 };
 
 const GREEN = "#176b50";
@@ -85,13 +104,6 @@ const getDaysRemaining = (expiresAt: string | null) => {
 
   return Math.ceil(difference / (1000 * 60 * 60 * 24));
 };
-
-const [selectedPlan, setSelectedPlan] = useState<PlanId | null>(null);
-const [agreementAccepted, setAgreementAccepted] = useState(false);
-const [membershipStatus, setMembershipStatus] = useState<any>(null);
-const [membershipAction, setMembershipAction] = useState<
-  "change_plan" | "confirm_scheduled_change" | "cancel_scheduled_change"
->("change_plan");
 
 const plans: Plan[] = [
   {
@@ -296,8 +308,6 @@ export default function HostDashboard() {
 
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
-
-  // Membership is read from host_subscriptions, not profiles.plan.
   const [membership, setMembership] = useState<any>(null);
 
   const [editingDetails, setEditingDetails] = useState(false);
@@ -316,7 +326,6 @@ export default function HostDashboard() {
 
   const [properties, setProperties] = useState<any[]>([]);
   const [bookings, setBookings] = useState<any[]>([]);
-  const [conversations, setConversations] = useState<any[]>([]);
   const [reviews, setReviews] = useState<any[]>([]);
   const [showAllGuestReviews, setShowAllGuestReviews] = useState(false);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
@@ -328,6 +337,13 @@ export default function HostDashboard() {
   const [planBilling, setPlanBilling] =
     useState<BillingInterval>("monthly");
   const [processingPlan, setProcessingPlan] = useState<PlanId | null>(null);
+
+  const [selectedPlan, setSelectedPlan] = useState<PlanId | null>(null);
+  const [agreementAccepted, setAgreementAccepted] = useState(false);
+  const [membershipStatus, setMembershipStatus] =
+    useState<MembershipStatus | null>(null);
+  const [membershipAction, setMembershipAction] =
+    useState<MembershipAction>("change_plan");
 
   const [selectedPropertyId, setSelectedPropertyId] = useState("");
   const [processingPromotion, setProcessingPromotion] = useState(false);
@@ -373,9 +389,6 @@ export default function HostDashboard() {
 
         setProfile(profileData);
 
-        // Read the signed-in host's subscription from the membership table.
-        // A membership lookup error must not prevent the rest of the
-        // dashboard from loading.
         const membershipResult = await supabase
           .from("host_subscriptions")
           .select("plan_id, billing_interval, status")
@@ -392,18 +405,58 @@ export default function HostDashboard() {
           setMembership(null);
         } else {
           const savedMembership = membershipResult.data;
-          const membershipStatus = String(
+          const savedStatus = String(
             savedMembership?.status ?? ""
           ).toLowerCase();
 
           if (
             savedMembership &&
-            ["active", "trialing"].includes(membershipStatus)
+            ["active", "trialing"].includes(savedStatus)
           ) {
             setMembership(savedMembership);
+
+            if (
+              savedMembership.billing_interval === "monthly" ||
+              savedMembership.billing_interval === "yearly"
+            ) {
+              setPlanBilling(savedMembership.billing_interval);
+            }
           } else {
             setMembership(null);
           }
+        }
+
+        // Read the Stripe membership status and any scheduled change.
+        // Failure here must not prevent the rest of the dashboard loading.
+        const statusResult = await supabase.functions.invoke(
+          "create-plan-checkout",
+          {
+            body: { action: "get_status" },
+          }
+        );
+
+        if (!mountedCheck()) return;
+
+        if (statusResult.error) {
+          console.error(
+            "Membership status could not be loaded:",
+            statusResult.error
+          );
+          setMembershipStatus(null);
+        } else if (statusResult.data?.success) {
+          setMembershipStatus(statusResult.data);
+
+          const savedInterval =
+            statusResult.data.currentBillingInterval;
+
+          if (
+            savedInterval === "monthly" ||
+            savedInterval === "yearly"
+          ) {
+            setPlanBilling(savedInterval);
+          }
+        } else {
+          setMembershipStatus(null);
         }
 
         setDetailsForm({
@@ -444,7 +497,6 @@ export default function HostDashboard() {
           setProperties(propertyData);
         }
 
-        // Load the owner's promotion history independently of bookings.
         const promotionResult = await supabase
           .from("property_promotions")
           .select(
@@ -491,24 +543,6 @@ export default function HostDashboard() {
           setBookings([]);
         }
 
-        const conversationResult = await supabase
-          .from("conversations")
-          .select("*")
-          .eq("host_id", currentUser.id)
-          .order("created_at", { ascending: false });
-
-        if (!mountedCheck()) return;
-
-        if (conversationResult.error) {
-          console.error(
-            "Conversations could not be loaded:",
-            conversationResult.error
-          );
-          setConversations([]);
-        } else {
-          setConversations(conversationResult.data ?? []);
-        }
-
         const reviewResult = await supabase
           .from("reviews")
           .select("*")
@@ -546,8 +580,6 @@ export default function HostDashboard() {
     };
   }, [loadDashboard]);
 
-  // Only an active or trialling subscription can give a paid membership.
-  // If no valid paid subscription exists, the host is on the free plan.
   const currentPlan: PlanId = membership
     ? getPlanId(membership.plan_id)
     : "host";
@@ -590,12 +622,21 @@ export default function HostDashboard() {
     return total + (Number.isFinite(amount) ? amount : 0);
   }, 0);
 
-  // Preserve the existing commission rates for each membership.
   const commissionRate =
     currentPlan === "elite" ? 0.01 : currentPlan === "super" ? 0.05 : 0.12;
 
   const estimatedCommission = grossEarnings * commissionRate;
   const estimatedNet = grossEarnings - estimatedCommission;
+
+  const scheduledChangeExists =
+    membershipStatus?.scheduledChangeExists === true;
+
+  const cancellationPending =
+    membershipStatus?.cancelAtPeriodEnd === true &&
+    !scheduledChangeExists;
+
+  const membershipChangeLocked =
+    scheduledChangeExists || cancellationPending;
 
   const handleSaveBookingMode = async () => {
     if (!user?.id) {
@@ -687,14 +728,44 @@ export default function HostDashboard() {
     }
   };
 
-  // Existing membership checkout: keep using create-plan-checkout.
-  const handlePlanUpgrade = async (planId: PlanId) => {
-    if (planId === "host") {
-      setNotice("Host Free is the free plan.");
+  // Open the agreement before starting a membership action.
+  const openMembershipAgreement = (
+    planId: PlanId,
+    action: MembershipAction,
+    interval?: BillingInterval
+  ) => {
+    if (membershipChangeLocked && action === "change_plan") {
+      setPageError(
+        "You already have a membership change scheduled. Please review it before choosing another plan."
+      );
       return;
     }
 
-    setProcessingPlan(planId);
+    setSelectedPlan(planId);
+    setMembershipAction(action);
+    setAgreementAccepted(false);
+    setPageError("");
+    setNotice("");
+
+    if (interval) {
+      setPlanBilling(interval);
+    }
+  };
+
+  const confirmMembershipChange = async () => {
+    if (!selectedPlan) {
+      setPageError("Please select a membership plan.");
+      return;
+    }
+
+    if (!agreementAccepted) {
+      setPageError(
+        "Please agree to the membership terms before continuing."
+      );
+      return;
+    }
+
+    setProcessingPlan(selectedPlan);
     setPageError("");
     setNotice("");
 
@@ -703,36 +774,57 @@ export default function HostDashboard() {
         "create-plan-checkout",
         {
           body: {
-            plan: planId,
+            action: membershipAction,
+            plan: selectedPlan,
             billingInterval: planBilling,
+            consentAccepted: true,
+            consentText: MEMBERSHIP_TERMS,
+            termsVersion: MEMBERSHIP_TERMS_VERSION,
           },
         }
       );
 
       if (error) throw error;
 
-      if (typeof data?.url !== "string" || !data.url) {
-        throw new Error(
-          "The checkout link was not returned. Check that create-plan-checkout is deployed and configured."
+      if (data?.url) {
+        if (
+          typeof data.url !== "string" ||
+          !data.url.startsWith("https://")
+        ) {
+          throw new Error("The checkout link is not a valid secure URL.");
+        }
+
+        window.location.assign(data.url);
+        return;
+      }
+
+      if (data?.success) {
+        setSelectedPlan(null);
+        setAgreementAccepted(false);
+
+        setNotice(
+          data.message ||
+            "Your membership change has been recorded successfully."
         );
+
+        await loadDashboard();
+        return;
       }
 
-      if (!data.url.startsWith("https://")) {
-        throw new Error("The checkout link is not a valid secure URL.");
-      }
-
-      window.location.assign(data.url);
+      throw new Error(
+        data?.error || "The membership change could not be completed."
+      );
     } catch (error) {
-      console.error("Plan checkout error:", error);
+      console.error("Membership change error:", error);
+
       setPageError(
-        `Unable to start membership checkout: ${getErrorMessage(error)}`
+        `Unable to complete membership change: ${getErrorMessage(error)}`
       );
     } finally {
       setProcessingPlan(null);
     }
   };
 
-  // Separate checkout handler for the one-off property promotion.
   const handlePromotionCheckout = async () => {
     const selectedProperty = properties.find(
       (property) => String(property.id) === selectedPropertyId
@@ -769,7 +861,7 @@ export default function HostDashboard() {
       }
 
       if (!checkoutUrl.startsWith("https://")) {
-        throw new Error("The checkout link is not a valid secure URL.");
+        throw new Error("The promotion checkout link is not a valid secure URL.");
       }
 
       window.location.assign(checkoutUrl);
@@ -907,13 +999,6 @@ export default function HostDashboard() {
             onClick={() => goTo("/host-compliance")}
           >
             ✓ &nbsp; Compliance Centre
-          </button>
-          <button
-            type="button"
-            style={styles.navItem}
-            onClick={() => goTo("/host-messages")}
-          >
-            ✉ &nbsp; Messages
           </button>
           <button
             type="button"
@@ -1465,6 +1550,108 @@ export default function HostDashboard() {
             </p>
           </div>
 
+          {scheduledChangeExists && (
+            <div
+              style={{
+                ...styles.card,
+                marginBottom: 16,
+                background: "#fffaf0",
+                borderColor: "#ead9b4",
+              }}
+            >
+              <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>
+                Scheduled membership change
+              </h3>
+              <p style={{ ...styles.muted, margin: "0 0 8px" }}>
+                Your current membership remains active until{" "}
+                <strong>
+                  {formatDate(membershipStatus?.effectiveAt)}
+                </strong>
+                . Your scheduled plan is{" "}
+                <strong>
+                  {plans.find(
+                    (plan) =>
+                      plan.id ===
+                      (membershipStatus?.scheduledPlan as PlanId)
+                  )?.name ?? "the selected next plan"}
+                </strong>
+                .
+              </p>
+              <p style={{ ...styles.muted, margin: "0 0 14px" }}>
+                Please confirm that you still want this change, or cancel it.
+                Confirming records your agreement; it does not create another
+                upgrade or charge today.
+              </p>
+
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  style={styles.primaryButton}
+                  disabled={
+                    !["host", "super", "elite"].includes(
+                      String(membershipStatus?.scheduledPlan)
+                    ) ||
+                    !["monthly", "yearly"].includes(
+                      String(membershipStatus?.scheduledInterval)
+                    )
+                  }
+                  onClick={() =>
+                    openMembershipAgreement(
+                      membershipStatus?.scheduledPlan as PlanId,
+                      "confirm_scheduled_change",
+                      membershipStatus?.scheduledInterval as BillingInterval
+                    )
+                  }
+                >
+                  Confirm scheduled change
+                </button>
+
+                <button
+                  type="button"
+                  style={styles.secondaryButton}
+                  onClick={() =>
+                    openMembershipAgreement(
+                      currentPlan,
+                      "cancel_scheduled_change",
+                      membershipStatus?.currentBillingInterval === "yearly"
+                        ? "yearly"
+                        : "monthly"
+                    )
+                  }
+                >
+                  Cancel scheduled change
+                </button>
+              </div>
+            </div>
+          )}
+
+          {cancellationPending && (
+            <div
+              style={{
+                ...styles.card,
+                marginBottom: 16,
+                background: "#fffaf0",
+                borderColor: "#ead9b4",
+              }}
+            >
+              <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>
+                Paid membership ending
+              </h3>
+              <p style={{ ...styles.muted, margin: 0 }}>
+                Your paid membership is scheduled to end on{" "}
+                <strong>
+                  {formatDate(membershipStatus?.currentPeriodEnd)}
+                </strong>
+                . It will remain active until then. Your Host Free membership
+                will apply after the paid period ends.
+              </p>
+              <p style={{ ...styles.muted, marginBottom: 0 }}>
+                Further membership changes are unavailable while this ending
+                is pending. Please contact support if you need help.
+              </p>
+            </div>
+          )}
+
           <div
             style={{
               display: "flex",
@@ -1537,6 +1724,8 @@ export default function HostDashboard() {
               const price =
                 planBilling === "monthly" ? plan.monthlyPrice : plan.yearlyPrice;
               const isCurrent = currentPlan === plan.id;
+              const buttonDisabled =
+                isCurrent || processingPlan !== null || membershipChangeLocked;
 
               return (
                 <article
@@ -1630,31 +1819,200 @@ export default function HostDashboard() {
 
                   <button
                     type="button"
-                    disabled={isCurrent || processingPlan !== null}
+                    disabled={buttonDisabled}
                     style={{
                       ...styles.primaryButton,
                       width: "100%",
-                      opacity: isCurrent || processingPlan !== null ? 0.65 : 1,
-                      cursor:
-                        isCurrent || processingPlan !== null
-                          ? "not-allowed"
-                          : "pointer",
+                      opacity: buttonDisabled ? 0.65 : 1,
+                      cursor: buttonDisabled ? "not-allowed" : "pointer",
                     }}
-                    onClick={() => void handlePlanUpgrade(plan.id)}
+                    onClick={() => openMembershipAgreement(plan.id, "change_plan")}
                   >
-                    {processingPlan === plan.id
-                      ? "Opening secure checkout…"
-                      : isCurrent
-                        ? "Your current plan"
-                        : plan.id === "host"
-                          ? "Free plan"
-                          : `Buy ${plan.name} →`}
+                    {isCurrent
+                      ? "Your current plan"
+                      : membershipChangeLocked
+                        ? "Membership change already scheduled"
+                        : "Review membership change →"}
                   </button>
                 </article>
               );
             })}
           </div>
         </section>
+
+        {selectedPlan && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="membership-agreement-title"
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 1000,
+              background: "rgba(0,0,0,0.55)",
+              display: "grid",
+              placeItems: "center",
+              padding: 18,
+              overflowY: "auto",
+            }}
+          >
+            <div
+              style={{
+                ...styles.card,
+                width: "100%",
+                maxWidth: 580,
+                maxHeight: "90vh",
+                overflowY: "auto",
+              }}
+            >
+              <h2
+                id="membership-agreement-title"
+                style={styles.sectionTitle}
+              >
+                {membershipAction === "confirm_scheduled_change"
+                  ? "Confirm scheduled membership change"
+                  : membershipAction === "cancel_scheduled_change"
+                    ? "Cancel scheduled membership change"
+                    : "Review your membership change"}
+              </h2>
+
+              <p style={styles.muted}>
+                Please check the membership details and agreement before
+                continuing.
+              </p>
+
+              <div
+                style={{
+                  background: GREEN_LIGHT,
+                  borderRadius: 12,
+                  padding: 16,
+                  margin: "18px 0",
+                }}
+              >
+                <div style={styles.muted}>
+                  {membershipAction === "cancel_scheduled_change"
+                    ? "Your current membership"
+                    : "Selected membership"}
+                </div>
+
+                <h3 style={{ margin: "5px 0", fontSize: 21 }}>
+                  {plans.find((item) => item.id === selectedPlan)?.name}
+                </h3>
+
+                <div style={{ fontSize: 25, fontWeight: 800 }}>
+                  {money(
+                    selectedPlan === "host"
+                      ? 0
+                      : planBilling === "monthly"
+                        ? plans.find((item) => item.id === selectedPlan)!.monthlyPrice
+                        : plans.find((item) => item.id === selectedPlan)!.yearlyPrice
+                  )}
+                </div>
+
+                <p style={{ ...styles.muted, margin: "5px 0 0" }}>
+                  {selectedPlan === "host"
+                    ? "Free membership"
+                    : `Billed ${planBilling}`}
+                </p>
+
+                {membershipAction === "confirm_scheduled_change" && (
+                  <p style={{ ...styles.muted, margin: "8px 0 0" }}>
+                    Scheduled effective date:{" "}
+                    {formatDate(membershipStatus?.effectiveAt)}
+                  </p>
+                )}
+              </div>
+
+              <h3 style={{ fontSize: 16 }}>
+                Membership agreement
+              </h3>
+
+              <div
+                style={{
+                  border: `1px solid ${BORDER}`,
+                  borderRadius: 10,
+                  padding: 15,
+                  maxHeight: 190,
+                  overflowY: "auto",
+                  fontSize: 13,
+                  lineHeight: 1.7,
+                  color: "#35433b",
+                }}
+              >
+                {MEMBERSHIP_TERMS}
+              </div>
+
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 10,
+                  margin: "18px 0",
+                  fontSize: 14,
+                  lineHeight: 1.6,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={agreementAccepted}
+                  onChange={(event) =>
+                    setAgreementAccepted(event.target.checked)
+                  }
+                  disabled={processingPlan !== null}
+                  style={{ marginTop: 4 }}
+                />
+
+                <span>
+                  I have read and agree to the membership terms above. I
+                  understand the plan, price and renewal arrangements.
+                </span>
+              </label>
+
+              <div
+                style={{
+                  display: "flex",
+                  gap: 10,
+                  flexWrap: "wrap",
+                }}
+              >
+                <button
+                  type="button"
+                  style={styles.secondaryButton}
+                  disabled={processingPlan !== null}
+                  onClick={() => {
+                    setSelectedPlan(null);
+                    setAgreementAccepted(false);
+                    setPageError("");
+                  }}
+                >
+                  Go back
+                </button>
+
+                <button
+                  type="button"
+                  style={{
+                    ...styles.primaryButton,
+                    flex: 1,
+                    opacity:
+                      !agreementAccepted || processingPlan !== null
+                        ? 0.55
+                        : 1,
+                  }}
+                  disabled={!agreementAccepted || processingPlan !== null}
+                  onClick={() => void confirmMembershipChange()}
+                >
+                  {processingPlan !== null
+                    ? "Processing..."
+                    : membershipAction === "confirm_scheduled_change"
+                      ? "Agree and confirm"
+                      : membershipAction === "cancel_scheduled_change"
+                        ? "Agree and cancel change"
+                        : "Agree and continue"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <section style={{ marginBottom: 30 }}>
           <div
@@ -1914,79 +2272,6 @@ export default function HostDashboard() {
             }}
           >
             <div>
-              <h2 style={styles.sectionTitle}>Recent messages</h2>
-              <p style={{ ...styles.muted, margin: 0 }}>
-                Keep up with guest enquiries.
-              </p>
-            </div>
-            <button
-              type="button"
-              style={styles.secondaryButton}
-              onClick={() => goTo("/host-messages")}
-            >
-              Open messages →
-            </button>
-          </div>
-
-          <div style={styles.card}>
-            {conversations.length === 0 ? (
-              <p style={{ ...styles.muted, margin: 0 }}>
-                No conversations to show yet. Guest enquiries will appear here
-                when available.
-              </p>
-            ) : (
-              conversations.slice(0, 5).map((conversation: any) => (
-                <div
-                  key={conversation.id}
-                  style={{
-                    padding: "13px 0",
-                    borderBottom: `1px solid ${BORDER}`,
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 12,
-                  }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 750, fontSize: 14 }}>
-                      {conversation.subject ||
-                        conversation.guest_name ||
-                        conversation.title ||
-                        "Guest conversation"}
-                    </div>
-                    <div style={{ ...styles.muted, fontSize: 12, marginTop: 4 }}>
-                      {conversation.updated_at || conversation.created_at
-                        ? new Date(
-                            conversation.updated_at || conversation.created_at
-                          ).toLocaleDateString("en-GB")
-                        : "Date unavailable"}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    style={styles.secondaryButton}
-                    onClick={() => goTo(`/host-messages/${conversation.id}`)}
-                  >
-                    Open
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
-
-        <section style={{ marginBottom: 30 }}>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "end",
-              gap: 14,
-              flexWrap: "wrap",
-              marginBottom: 16,
-            }}
-          >
-            <div>
               <h2 style={styles.sectionTitle}>Guest reviews</h2>
               <p style={{ ...styles.muted, margin: 0 }}>
                 See the feedback guests have left about their stays.
@@ -2098,3 +2383,5 @@ export default function HostDashboard() {
     </div>
   );
 }
+
+
