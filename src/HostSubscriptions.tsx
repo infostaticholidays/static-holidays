@@ -1,7 +1,8 @@
 
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "./lib/supabase";
+
 
 // Supabase connection for this page
 const supabase = createClient(
