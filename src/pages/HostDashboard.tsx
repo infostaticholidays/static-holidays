@@ -86,6 +86,13 @@ const getDaysRemaining = (expiresAt: string | null) => {
   return Math.ceil(difference / (1000 * 60 * 60 * 24));
 };
 
+const [selectedPlan, setSelectedPlan] = useState<PlanId | null>(null);
+const [agreementAccepted, setAgreementAccepted] = useState(false);
+const [membershipStatus, setMembershipStatus] = useState<any>(null);
+const [membershipAction, setMembershipAction] = useState<
+  "change_plan" | "confirm_scheduled_change" | "cancel_scheduled_change"
+>("change_plan");
+
 const plans: Plan[] = [
   {
     id: "host",
