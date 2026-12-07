@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 
+const MEMBERSHIP_TERMS =
+  "I have read and agree to the Static Holidays membership terms. I understand that the plan, price and billing interval shown before confirmation are the ones I am choosing. Paid memberships renew automatically at the displayed price and billing interval until cancelled. I understand that a scheduled upgrade takes effect at the next renewal and does not charge an upgrade payment today. If I choose Host Free while on a paid membership, my paid membership remains active until the end of the current paid billing period and then ends. I confirm that I am authorised to make this membership change.";
+
 type PlanId = "host" | "super" | "elite";
 type BillingInterval = "monthly" | "yearly";
 
