@@ -839,68 +839,61 @@ export default function Properties() {
                     boxShadow: "0 6px 24px rgba(21, 62, 42, 0.06)",
                   }}
                 >
-                  <div style={{ position: "relative" }}>
-                    <img
-                      src={imageUrl}
-                      alt={property.title || "Holiday accommodation"}
-                      loading="lazy"
-                      style={{
-                        width: "100%",
-                        height: "230px",
-                        objectFit: "cover",
-                        display: "block",
-                      }}
-
-{property.membership_tier && (
+              
+<div style={{ position: "relative" }}>
   <img
-    src={
-      property.membership_tier === "elite"
-        ? "/static-holidays-elite-host.png"
-        : property.membership_tier === "super"
-        ? "/static-holidays-super-host.png"
-        : "/static-holidays-host-free.png"
-    }
-    alt={
-      property.membership_tier === "elite"
-        ? "Static Holidays Elite Host"
-        : property.membership_tier === "super"
-        ? "Static Holidays Super Host"
-        : "Static Holidays Host Free"
-    }
+    src={imageUrl}
+    alt={property.title || "Holiday accommodation"}
+    loading="lazy"
     style={{
-      position: "absolute",
-      top: "10px",
-      right: "10px",
-      width: "105px",
-      height: "105px",
-      objectFit: "contain",
-      zIndex: 2,
-      pointerEvents: "none",
+      width: "100%",
+      height: "230px",
+      objectFit: "cover",
+      display: "block",
     }}
   />
-)}
 
-                      
-                    />
+  {property.featured && (
+    <span
+      style={{
+        position: "absolute",
+        top: "14px",
+        left: "14px",
+        padding: "7px 11px",
+        borderRadius: "20px",
+        background: "#ffffff",
+        color: "#17643b",
+        fontWeight: 700,
+        fontSize: "12px",
+      }}
+    >
+      ★ Featured
+    </span>
+  )}
 
-                    {property.featured && (
-                      <span
-                        style={{
-                          position: "absolute",
-                          top: "14px",
-                          left: "14px",
-                          padding: "7px 11px",
-                          borderRadius: "20px",
-                          background: "#ffffff",
-                          color: "#17643b",
-                          fontWeight: 700,
-                          fontSize: "12px",
-                        }}
-                      >
-                        ★ Featured
-                      </span>
-                    )}
-                  </div>
+  {property.membership_tier && (
+    <img
+      src={
+        property.membership_tier === "elite"
+          ? "/static-holidays-elite-host.png"
+          : property.membership_tier === "super"
+          ? "/static-holidays-super-host.png"
+          : "/static-holidays-host-free.png"
+      }
+      alt={`${property.membership_tier} membership badge`}
+      style={{
+        position: "absolute",
+        top: "10px",
+        right: "10px",
+        width: "105px",
+        height: "105px",
+        objectFit: "contain",
+        zIndex: 2,
+        pointerEvents: "none",
+      }}
+    />
+  )}
+</div>
 
                   <div style={{ padding: "22px" }}>
                     <h3
