@@ -209,7 +209,8 @@ const [extrasLoading, setExtrasLoading] = useState(true);
 const [paymentChoice, setPaymentChoice] =
   useState<PaymentChoice>("deposit");
 const [customAmount, setCustomAmount] = useState("");
-const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
   const [activeImage, setActiveImage] = useState(0);
 
   const [calendarMonth, setCalendarMonth] = useState(() => {
