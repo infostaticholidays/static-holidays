@@ -226,16 +226,60 @@ export default function Properties() {
 
       const { data, error } = await query;
 
+   
       if (!active) return;
 
       if (error) {
         console.error("Could not load properties:", error);
         setProperties([]);
       } else {
-        setProperties((data || []) as Property[]);
+        const membershipByProperty = new Map<
+          string,
+          "elite" | "super" | "host"
+        >();
+
+        // Membership priority is only needed on the public search page.
+        if (location.pathname !== "/my-properties") {
+          const { data: membershipData, error: membershipError } =
+            await supabase.rpc("get_public_property_membership_tiers");
+
+          if (membershipError) {
+            console.error("Could not load membership priorities:", membershipError);
+          } else {
+            (membershipData || []).forEach((item) => {
+              membershipByProperty.set(
+                item.property_id,
+                item.membership_tier
+              );
+            });
+          }
+        }
+
+        const rankedProperties = ((data || []) as Property[]).map(
+          (property) => ({
+            ...property,
+            membership_tier:
+              membershipByProperty.get(property.id) ?? "host",
+          })
+        );
+
+        const tierOrder = {
+          elite: 0,
+          super: 1,
+          host: 2,
+        };
+
+        rankedProperties.sort(
+          (a, b) =>
+            tierOrder[a.membership_tier ?? "host"] -
+            tierOrder[b.membership_tier ?? "host"]
+        );
+
+        setProperties(rankedProperties);
       }
 
       setLoading(false);
+
     }
 
     fetchProperties();
