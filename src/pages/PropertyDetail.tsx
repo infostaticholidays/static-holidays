@@ -570,8 +570,11 @@ const bookingTotal = stayPriceInfo.total + selectedExtrasTotal;
     return availablePrices.length > 0 ? Math.min(...availablePrices) : null;
   }, [basePrice, calendarDates]);
 
-  const isOwner = !!property && currentUserId === property.owner_id;
-
+ const isOwner = Boolean(
+  currentUserId &&
+  property?.owner_id &&
+  currentUserId === property.owner_id
+);
   async function toggleFavourite() {
     if (!property || savingFav) return;
 
