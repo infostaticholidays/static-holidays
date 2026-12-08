@@ -1613,12 +1613,11 @@ function renderExtraCards(extras: PropertyExtra[]) {
 
           <aside style={{ minWidth: 0 }}>
             <section
-              style={{
-                ...cardStyle,
-                position: "sticky",
-                top: 20,
-                marginBottom: 18,
-              }}
+style={{
+  ...cardStyle,
+  position: "static",
+  marginBottom: 18,
+}}
             >
               <p
                 style={{
