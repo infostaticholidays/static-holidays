@@ -84,7 +84,7 @@ export default function ReviewsList({
       setLoading(true);
 
       const { data, error } = await supabase
-        .from("reviews")
+.from("public_property_reviews")
         .select(
           "id, rating, cleanliness_rating, communication_rating, accuracy_rating, respect_rating, review_text, created_at"
         )
