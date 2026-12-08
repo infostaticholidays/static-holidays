@@ -89,7 +89,7 @@ export default function ReviewsList({
           "id, rating, cleanliness_rating, communication_rating, accuracy_rating, respect_rating, review_text, created_at"
         )
         .eq("property_id", propertyId)
-        .eq("review_type", "guest_to_owner")
+       
         .order("created_at", { ascending: false });
 
       if (error) {
