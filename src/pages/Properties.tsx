@@ -850,6 +850,37 @@ export default function Properties() {
                         objectFit: "cover",
                         display: "block",
                       }}
+
+{property.membership_tier && (
+  <img
+    src={
+      property.membership_tier === "elite"
+        ? "/static-holidays-elite-host.png"
+        : property.membership_tier === "super"
+        ? "/static-holidays-super-host.png"
+        : "/static-holidays-host-free.png"
+    }
+    alt={
+      property.membership_tier === "elite"
+        ? "Static Holidays Elite Host"
+        : property.membership_tier === "super"
+        ? "Static Holidays Super Host"
+        : "Static Holidays Host Free"
+    }
+    style={{
+      position: "absolute",
+      top: "10px",
+      right: "10px",
+      width: "105px",
+      height: "105px",
+      objectFit: "contain",
+      zIndex: 2,
+      pointerEvents: "none",
+    }}
+  />
+)}
+
+                      
                     />
 
                     {property.featured && (
