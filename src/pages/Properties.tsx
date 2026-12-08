@@ -874,12 +874,12 @@ export default function Properties() {
   {property.membership_tier && (
     <img
       src={
-   
-{property.membership_tier === "elite"
-  ? "/static-holidays-elite-host%20(1).png"
-  : property.membership_tier === "super"
-  ? "/static-holidays-super-host%20(1).png"
-  : "/static-holidays-host-free.png"}
+  property.membership_tier === "elite"
+    ? "/static-holidays-elite-host%20(1).png"
+    : property.membership_tier === "super"
+    ? "/static-holidays-super-host%20(1).png"
+    : "/static-holidays-host-free.png"
+}
 
       }
       alt={`${property.membership_tier} membership badge`}
