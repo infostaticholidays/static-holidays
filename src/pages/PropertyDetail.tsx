@@ -2383,7 +2383,13 @@ const fg = selected
               
               <button
                 type="button"
-                onClick={() => void createBooking()}
+               onClick={() => {
+  if (!currentUserId) {
+    setShowSignInPrompt(true);
+    return;
+  }
+  void createBooking();
+}}
                 disabled={
                   bookingLoading ||
                   calendarLoading ||
