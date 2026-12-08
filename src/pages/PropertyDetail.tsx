@@ -2426,6 +2426,87 @@ const fg = selected
                     : "Request booking"}
               </button>
 
+              {showSignInPrompt && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="sign-in-prompt-title"
+                  style={{
+                    position: "fixed",
+                    inset: 0,
+                    zIndex: 1000,
+                    background: "rgba(20, 35, 27, 0.55)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    padding: 18,
+                  }}
+                >
+                  <div
+                    style={{
+                      ...cardStyle,
+                      width: "100%",
+                      maxWidth: 440,
+                      boxSizing: "border-box",
+                    }}
+                  >
+                    <h2
+                      id="sign-in-prompt-title"
+                      style={sectionTitleStyle}
+                    >
+                      Ready to book your stay?
+                    </h2>
+
+                    <p
+                      style={{
+                        color: "#536258",
+                        fontSize: 14,
+                        lineHeight: 1.7,
+                      }}
+                    >
+                      Please sign in or create a free Static Holidays account
+                      to send your booking request.
+                    </p>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: 10,
+                        flexWrap: "wrap",
+                        marginTop: 18,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => navigate("/login")}
+                        style={primaryButtonStyle}
+                      >
+                        Sign in
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => navigate("/signup")}
+                        style={secondaryButtonStyle}
+                      >
+                        Create account
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowSignInPrompt(false)}
+                        style={{
+                          ...secondaryButtonStyle,
+                          marginLeft: "auto",
+                        }}
+                      >
+                        Not now
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <p
                 style={{
                   fontSize: 11,
