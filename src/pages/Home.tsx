@@ -281,11 +281,11 @@ function PropertyCard({ property }: { property: Property }) {
   const price = getPropertyPrice(property);
 
   return (
-   <a
-  className="sh-property-card"
-  href={"/property/" + property.id}
->
-        <div className="sh-property-image">
+    <a
+      className="sh-property-card"
+      href={"/property/" + property.id}
+    >
+      <div className="sh-property-image">
         {image ? (
           <img
             src={image}
@@ -326,12 +326,6 @@ function PropertyCard({ property }: { property: Property }) {
           />
         )}
       </div>
-        )}
-
-        {property.featured && (
-          <span className="sh-featured-label">Featured stay</span>
-        )}
-      </div>
 
       <div className="sh-property-info">
         <p className="sh-property-location">{location}</p>
@@ -350,6 +344,7 @@ function PropertyCard({ property }: { property: Property }) {
     </a>
   );
 }
+
 
 function PropertyCarousel({
   title,
