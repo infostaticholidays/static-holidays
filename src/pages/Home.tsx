@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -13,6 +14,7 @@ type PropertyImage = {
 
 type Property = {
   id: string;
+  owner_id?: string | null;
   title?: string | null;
   membership_tier?: "host" | "super" | "elite" | null;
   description?: string | null;
@@ -29,6 +31,12 @@ type Property = {
   featured?: boolean | null;
   galleryImages?: PropertyImage[];
   [key: string]: unknown;
+};
+
+type Promotion = {
+  property_id: string;
+  starts_at: string;
+  expires_at: string;
 };
 
 type HolidayCategory = {
@@ -133,6 +141,214 @@ const destinations = [
   },
 ];
 
+/*
+ * The rotation date uses the UK calendar date.
+ * This means visitors see the same order throughout each UK day.
+ */
+function getUKRotationDay(): { key: string; number: number } {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const year = Number(parts.find((part) => part.type === "year")?.value);
+  const month = Number(parts.find((part) => part.type === "month")?.value);
+  const day = Number(parts.find((part) => part.type === "day")?.value);
+
+  const key = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const number = Math.floor(Date.UTC(year, month - 1, day) / 86400000);
+
+  return { key, number };
+}
+
+function stableHash(value: string): number {
+  let hash = 2166136261;
+
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+
+  return hash >>> 0;
+}
+
+function rotateArray<T>(items: T[], amount: number): T[] {
+  if (items.length < 2) return [...items];
+
+  const offset = ((amount % items.length) + items.length) % items.length;
+
+  return [...items.slice(offset), ...items.slice(0, offset)];
+}
+
+/*
+ * Properties are grouped by owner and then shown in a round-robin order.
+ * This prevents an owner with several properties from taking every
+ * position ahead of owners who have fewer properties.
+ */
+function rotatePropertiesByOwner(
+  properties: Property[],
+  dayNumber: number,
+  salt: string
+): Property[] {
+  const ownerGroups = new Map<string, Property[]>();
+
+  properties.forEach((property) => {
+    const ownerKey = property.owner_id || `property-${property.id}`;
+    const group = ownerGroups.get(ownerKey) ?? [];
+
+    group.push(property);
+    ownerGroups.set(ownerKey, group);
+  });
+
+  const owners = [...ownerGroups.keys()].sort(
+    (a, b) => stableHash(`${salt}-${a}`) - stableHash(`${salt}-${b}`)
+  );
+
+  const rotatedOwners = rotateArray(
+    owners,
+    (dayNumber + stableHash(salt)) % Math.max(owners.length, 1)
+  );
+
+  const ownerQueues = rotatedOwners.map((owner) => {
+    const ownerProperties = [...(ownerGroups.get(owner) ?? [])].sort(
+      (a, b) => stableHash(`${owner}-${a.id}`) - stableHash(`${owner}-${b.id}`)
+    );
+
+    return rotateArray(
+      ownerProperties,
+      (dayNumber + stableHash(owner)) % Math.max(ownerProperties.length, 1)
+    );
+  });
+
+  const result: Property[] = [];
+  let remaining = true;
+  let position = 0;
+
+  while (remaining) {
+    remaining = false;
+
+    ownerQueues.forEach((queue) => {
+      if (position < queue.length) {
+        result.push(queue[position]);
+        remaining = true;
+      }
+    });
+
+    position++;
+  }
+
+  return result;
+}
+
+function getTierOrder(dayNumber: number): Array<"elite" | "super" | "host"> {
+  const standardOrder: Array<"elite" | "super" | "host"> = [
+    "elite",
+    "super",
+    "host",
+  ];
+
+  /*
+   * The three tiers take turns at the front:
+   * Day 1: Elite, Super, Host
+   * Day 2: Super, Host, Elite
+   * Day 3: Host, Elite, Super
+   */
+  return rotateArray(standardOrder, dayNumber % 3);
+}
+
+function sortDailyHomepageProperties(
+  properties: Property[],
+  promotedPropertyIds: Set<string>,
+  dayNumber: number
+): Property[] {
+  const tierOrder = getTierOrder(dayNumber);
+  const result: Property[] = [];
+
+  tierOrder.forEach((tier) => {
+    const tierProperties = properties.filter(
+      (property) => (property.membership_tier ?? "host") === tier
+    );
+
+    const promoted = tierProperties.filter((property) =>
+      promotedPropertyIds.has(property.id)
+    );
+
+    const regular = tierProperties.filter(
+      (property) => !promotedPropertyIds.has(property.id)
+    );
+
+    const fairPromotedOrder = rotatePropertiesByOwner(
+      promoted,
+      dayNumber,
+      `${tier}-promoted`
+    );
+
+    /*
+     * The first five promoted properties rotate daily.
+     * Any other promoted properties remain ahead of ordinary listings.
+     */
+    const topFive = rotateArray(
+      fairPromotedOrder,
+      dayNumber % Math.max(fairPromotedOrder.length, 1)
+    ).slice(0, 5);
+
+    const topFiveIds = new Set(topFive.map((property) => property.id));
+
+    const remainingPromoted = fairPromotedOrder.filter(
+      (property) => !topFiveIds.has(property.id)
+    );
+
+    const fairRegularOrder = rotatePropertiesByOwner(
+      regular,
+      dayNumber,
+      `${tier}-regular`
+    );
+
+    result.push(...topFive, ...remainingPromoted, ...fairRegularOrder);
+  });
+
+  return result;
+}
+
+function sortEliteProperties(
+  properties: Property[],
+  promotedPropertyIds: Set<string>,
+  dayNumber: number
+): Property[] {
+  const promoted = properties.filter((property) =>
+    promotedPropertyIds.has(property.id)
+  );
+
+  const regular = properties.filter(
+    (property) => !promotedPropertyIds.has(property.id)
+  );
+
+  const fairPromotedOrder = rotatePropertiesByOwner(
+    promoted,
+    dayNumber,
+    "elite-promoted"
+  );
+
+  const topFive = rotateArray(
+    fairPromotedOrder,
+    dayNumber % Math.max(fairPromotedOrder.length, 1)
+  ).slice(0, 5);
+
+  const topFiveIds = new Set(topFive.map((property) => property.id));
+
+  const remainingPromoted = fairPromotedOrder.filter(
+    (property) => !topFiveIds.has(property.id)
+  );
+
+  return [
+    ...topFive,
+    ...remainingPromoted,
+    ...rotatePropertiesByOwner(regular, dayNumber, "elite-regular"),
+  ];
+}
+
 function getPropertyImage(property: Property): string | undefined {
   if (property.cover_image_url?.trim()) {
     return property.cover_image_url.trim();
@@ -202,30 +418,6 @@ function formatPrice(price: number | null): string {
     currency: "GBP",
     maximumFractionDigits: 2,
   }).format(price);
-}
-
-function getMembershipTierRank(property: Property): number {
-  const tierOrder: Record<"elite" | "super" | "host", number> = {
-    elite: 0,
-    super: 1,
-    host: 2,
-  };
-
-  return tierOrder[property.membership_tier ?? "host"];
-}
-
-function sortByMembershipTier(properties: Property[]): Property[] {
-  return [...properties].sort((a, b) => {
-    const tierDifference =
-      getMembershipTierRank(a) - getMembershipTierRank(b);
-
-    if (tierDifference !== 0) return tierDifference;
-
-    const aDate = a.created_at ? new Date(a.created_at).getTime() : 0;
-    const bDate = b.created_at ? new Date(b.created_at).getTime() : 0;
-
-    return bDate - aDate;
-  });
 }
 
 function hasEnabledFlag(property: Property, fields: string[]): boolean {
@@ -369,7 +561,6 @@ function PropertyCard({ property }: { property: Property }) {
   );
 }
 
-
 function PropertyCarousel({
   title,
   description,
@@ -397,7 +588,7 @@ function PropertyCarousel({
   return (
     <section className="sh-section">
       <div className="sh-section-heading">
-                <div>
+        <div>
           <p className="sh-section-kicker">EXPLORE STATIC HOLIDAYS</p>
           <h2>{title}</h2>
           <p className="sh-section-description">{description}</p>
@@ -428,7 +619,7 @@ function PropertyCarousel({
       </div>
 
       <div className="sh-carousel-track" ref={carouselRef}>
-        {properties.map((property) => (
+        {properties.slice(0, 20).map((property) => (
           <div className="sh-carousel-item" key={property.id}>
             <PropertyCard property={property} />
           </div>
@@ -544,6 +735,9 @@ export default function Home() {
   const navigate = useNavigate();
 
   const [properties, setProperties] = useState<Property[]>([]);
+  const [promotedPropertyIds, setPromotedPropertyIds] = useState<Set<string>>(
+    new Set()
+  );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
@@ -551,6 +745,8 @@ export default function Home() {
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
   const [guests, setGuests] = useState("2");
+
+  const rotationDay = useMemo(() => getUKRotationDay(), []);
 
   useEffect(() => {
     let active = true;
@@ -591,32 +787,57 @@ export default function Home() {
           current.push(image);
           imageMap.set(image.property_id, current);
         });
-const { data: membershipData, error: membershipError } =
-  await supabase.rpc("get_public_property_membership_tiers");
 
-if (membershipError) {
-  console.warn("Could not load membership badges:", membershipError);
-}
+        const { data: membershipData, error: membershipError } =
+          await supabase.rpc("get_public_property_membership_tiers");
 
-type MembershipTier = "host" | "super" | "elite";
+        if (membershipError) {
+          console.warn("Could not load membership badges:", membershipError);
+        }
 
-const membershipByProperty = new Map<string, MembershipTier>(
-  (membershipData ?? []).map(
-    (item: { property_id: string; membership_tier: MembershipTier }) => [
-      item.property_id,
-      item.membership_tier,
-    ]
-  )
-);
+        type MembershipTier = "host" | "super" | "elite";
 
-const completeProperties = validProperties.map((property) => ({
-  ...property,
-  membership_tier: membershipByProperty.get(property.id) ?? "host",
-  galleryImages: imageMap.get(property.id) ?? [],
-}));
+        const membershipByProperty = new Map<string, MembershipTier>(
+          (membershipData ?? []).map(
+            (item: {
+              property_id: string;
+              membership_tier: MembershipTier;
+            }) => [item.property_id, item.membership_tier]
+          )
+        );
 
-if (active) setProperties(completeProperties);
+        const { data: promotionData, error: promotionError } =
+          await supabase.rpc("get_public_active_property_promotions");
 
+        if (promotionError) {
+          console.warn("Could not load active property promotions:", promotionError);
+        }
+
+        const activePromotions = (promotionData ?? []) as Promotion[];
+
+        const activePromotionIds = new Set(
+          activePromotions
+            .filter(
+              (promotion) =>
+                promotion.property_id &&
+                promotion.starts_at &&
+                promotion.expires_at &&
+                new Date(promotion.starts_at).getTime() <= Date.now() &&
+                new Date(promotion.expires_at).getTime() > Date.now()
+            )
+            .map((promotion) => promotion.property_id)
+        );
+
+        const completeProperties = validProperties.map((property) => ({
+          ...property,
+          membership_tier: membershipByProperty.get(property.id) ?? "host",
+          galleryImages: imageMap.get(property.id) ?? [],
+        }));
+
+        if (active) {
+          setProperties(completeProperties);
+          setPromotedPropertyIds(activePromotionIds);
+        }
       } catch (error) {
         console.error("Could not load homepage properties:", error);
         if (active) setLoadError(true);
@@ -640,22 +861,47 @@ if (active) setProperties(completeProperties);
     });
   }, [properties]);
 
-  const orderedPublishedProperties = useMemo(
-    () => sortByMembershipTier(publishedProperties),
-    [publishedProperties]
+  /*
+   * These are the two homepage sections that receive the daily
+   * membership-tier and owner rotation.
+   */
+  const dailyOrderedProperties = useMemo(
+    () =>
+      sortDailyHomepageProperties(
+        publishedProperties,
+        promotedPropertyIds,
+        rotationDay.number
+      ),
+    [publishedProperties, promotedPropertyIds, rotationDay]
   );
 
   const eliteProperties = useMemo(
     () =>
-      orderedPublishedProperties.filter(
-        (property) => property.membership_tier === "elite"
+      sortEliteProperties(
+        publishedProperties.filter(
+          (property) => property.membership_tier === "elite"
+        ),
+        promotedPropertyIds,
+        rotationDay.number
       ),
-    [orderedPublishedProperties]
+    [publishedProperties, promotedPropertyIds, rotationDay]
+  );
+
+  const holidayHideawayProperties = useMemo(
+    () =>
+      sortDailyHomepageProperties(
+        publishedProperties.filter((property) =>
+          promotedPropertyIds.has(property.id)
+        ),
+        promotedPropertyIds,
+        rotationDay.number
+      ),
+    [publishedProperties, promotedPropertyIds, rotationDay]
   );
 
   const discoverMoreProperties = useMemo(
-    () => orderedPublishedProperties.slice(0, 12),
-    [orderedPublishedProperties]
+    () => dailyOrderedProperties.slice(0, 20),
+    [dailyOrderedProperties]
   );
 
   const affordableProperties = useMemo(
@@ -666,18 +912,20 @@ if (active) setProperties(completeProperties);
           (a, b) =>
             getPropertyPrice(a)! - getPropertyPrice(b)!
         )
-        .slice(0, 12),
+        .slice(0, 20),
     [publishedProperties]
   );
 
   const dogFriendlyProperties = useMemo(
     () =>
-      sortByMembershipTier(
+      sortDailyHomepageProperties(
         publishedProperties.filter((property) =>
           matchesCategory(property, categories[0])
-        )
+        ),
+        promotedPropertyIds,
+        rotationDay.number
       ),
-    [publishedProperties]
+    [publishedProperties, promotedPropertyIds, rotationDay]
   );
 
   const cottageProperties = useMemo(
@@ -797,7 +1045,7 @@ if (active) setProperties(completeProperties);
         .sh-search {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-                    gap: 16px;
+          gap: 16px;
           width: 100%;
           max-width: 660px;
           margin-top: 28px;
@@ -840,39 +1088,36 @@ if (active) setProperties(completeProperties);
           font-weight: 750;
         }
 
-.sh-search input,
-.sh-search select {
-  width: 100%;
-  min-width: 0;
-  min-height: 30px;
-  padding: 6px 8px 6px 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: #263b2e;
-  font: inherit;
-  font-size: 13px;
-  box-sizing: border-box;
-}
+        .sh-search input,
+        .sh-search select {
+          width: 100%;
+          min-width: 0;
+          min-height: 30px;
+          padding: 6px 8px 6px 0;
+          border: 0;
+          outline: 0;
+          background: transparent;
+          color: #263b2e;
+          font: inherit;
+          font-size: 13px;
+          box-sizing: border-box;
+        }
 
+        .sh-search input[type="date"] {
+          display: block;
+          width: 100%;
+          min-width: 0;
+          min-height: 46px;
+          padding: 10px 16px 10px 0;
+          box-sizing: border-box;
+          cursor: pointer;
+          font-size: 14px;
+        }
 
-.sh-search input[type="date"] {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  min-height: 46px;
-  padding: 10px 16px 10px 0;
-  box-sizing: border-box;
-  cursor: pointer;
-  font-size: 14px;
-}
-
-
-.sh-search input::placeholder {
-  color: #89958c;
-  opacity: 1;
-}
-
+        .sh-search input::placeholder {
+          color: #89958c;
+          opacity: 1;
+        }
 
         .sh-search .sh-search-destination,
         .sh-search .sh-search-guests,
@@ -891,24 +1136,24 @@ if (active) setProperties(completeProperties);
           min-width: 0;
         }
 
-      .sh-search .sh-date-control {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  width: 100%;
-}
+        .sh-search .sh-date-control {
+          position: relative;
+          display: flex;
+          align-items: center;
+          min-width: 0;
+          width: 100%;
+        }
 
-.sh-search .sh-date-control input[type="date"] {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  height: 42px;
-  padding: 8px 4px;
-  box-sizing: border-box;
-  cursor: pointer;
-  font-size: 13px;
-}
+        .sh-search .sh-date-control input[type="date"] {
+          display: block;
+          width: 100%;
+          min-width: 0;
+          height: 42px;
+          padding: 8px 4px;
+          box-sizing: border-box;
+          cursor: pointer;
+          font-size: 13px;
+        }
 
         .sh-search .sh-date-control svg {
           flex-shrink: 0;
@@ -1107,7 +1352,6 @@ if (active) setProperties(completeProperties);
         .sh-plan-card > a span { margin-left: 6px; }
         .sh-plan-note { margin-top: 22px; padding-top: 15px; border-top: 1px solid var(--sh-border); font-size: 11px !important; }
 
-
         .sh-footer {
           margin-top: 55px;
           padding: 42px clamp(22px, 5vw, 76px) 20px;
@@ -1172,14 +1416,14 @@ if (active) setProperties(completeProperties);
           text-decoration: none;
         }
 
-      .sh-footer-column a:hover,
-.sh-footer-column a:focus,
-.sh-footer-bottom a:hover,
-.sh-footer-bottom a:focus {
-  color: #ffffff !important;
-  text-decoration: none;
-  opacity: 1;
-}
+        .sh-footer-column a:hover,
+        .sh-footer-column a:focus,
+        .sh-footer-bottom a:hover,
+        .sh-footer-bottom a:focus {
+          color: #ffffff !important;
+          text-decoration: none;
+          opacity: 1;
+        }
 
         .sh-footer-bottom {
           max-width: 1288px;
@@ -1197,7 +1441,7 @@ if (active) setProperties(completeProperties);
           color: #d4e2d3 !important;
           font-size: 11px !important;
           line-height: 1.7;
-                  }
+        }
 
         .sh-footer-bottom a {
           color: #ffffff !important;
@@ -1247,12 +1491,14 @@ if (active) setProperties(completeProperties);
 
         .sh-footer-copy { color: var(--sh-muted); font-size: 12px; line-height: 1.8; }
         .sh-footer-links { display: flex; flex-wrap: wrap; gap: 22px; color: #52675a; font-size: 12px; font-weight: 600; }
+
         @media (max-width: 1050px) {
           .sh-carousel-item { flex-basis: calc((100% - 40px) / 3); }
           .sh-category-grid, .sh-destination-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
           .sh-search { grid-template-columns: repeat(2,minmax(0,1fr)); }
           .sh-search button { grid-column: 1 / -1; }
         }
+
         @media (max-width: 650px) {
           .sh-nav { min-height: 72px; gap: 10px; padding: 12px 16px; }
           .sh-brand-icon { width: 38px; height: 38px; }
@@ -1292,18 +1538,19 @@ if (active) setProperties(completeProperties);
           .sh-subscription-section { grid-template-columns: 1fr; margin-top: 48px; }
           .sh-footer-inner { align-items: start; flex-direction: column; }
         }
+
         @media (prefers-reduced-motion: reduce) {
           .sh-home *, .sh-home *::before, .sh-home *::after { scroll-behavior: auto !important; transition: none !important; }
         }
       `}</style>
 
       <header className="sh-nav">
-     <Link to="/" className="sh-brand" aria-label="Static Holidays homepage">
+        <Link to="/" className="sh-brand" aria-label="Static Holidays homepage">
           <img
-  src="/Static%20Holidays%20Green%20Logo.png"
-  alt="Static Holidays"
-  style={{ width: 54, height: 54, objectFit: "contain" }}
-/>
+            src="/Static%20Holidays%20Green%20Logo.png"
+            alt="Static Holidays"
+            style={{ width: 54, height: 54, objectFit: "contain" }}
+          />
           <span>
             <span className="sh-brand-name" style={{ display: "block" }}>
               Static Holidays
@@ -1312,30 +1559,25 @@ if (active) setProperties(completeProperties);
               Your next escape awaits
             </span>
           </span>
-
         </Link>
 
-
         <nav className="sh-nav-links" aria-label="Main navigation">
-         <a className="sh-hide-mobile" href="/properties">Explore stays</a>
-<a className="sh-hide-mobile" href="/blog">Blog</a>
-<a className="sh-nav-dashboard" href="/dashboard">Dashboard</a>
-<a className="sh-sign-in" href="/login">Sign in</a>
+          <a className="sh-hide-mobile" href="/properties">Explore stays</a>
+          <a className="sh-hide-mobile" href="/blog">Blog</a>
+          <a className="sh-nav-dashboard" href="/dashboard">Dashboard</a>
+          <a className="sh-sign-in" href="/login">Sign in</a>
         </nav>
       </header>
 
       <section className="sh-hero">
         <div className="sh-hero-inner">
           <div className="sh-hero-copy">
-
-<span className="sh-eyebrow">YOUR NEXT UK GETAWAY</span>
-  <h1>Find your somewhere.</h1>
-<p className="sh-hero-subtitle">
-  Discover welcoming holiday homes, coastal escapes, caravans and lodges
-  for your next UK getaway.
-</p>
-
-
+            <span className="sh-eyebrow">YOUR NEXT UK GETAWAY</span>
+            <h1>Find your somewhere.</h1>
+            <p className="sh-hero-subtitle">
+              Discover welcoming holiday homes, coastal escapes, caravans and lodges
+              for your next UK getaway.
+            </p>
 
             <p className="sh-search-title">Find your perfect stay</p>
 
@@ -1367,49 +1609,49 @@ if (active) setProperties(completeProperties);
               </label>
 
               <div className="sh-search-field-row">
-  <label className="sh-search-date-label">
-    <span>Check-in</span>
-    <span className="sh-date-control">
-      {!checkIn && (
-        <span className="sh-date-placeholder">Add date</span>
-      )}
-      <input
-        className={!checkIn ? "is-empty" : ""}
-        type="date"
-        value={checkIn}
-        onChange={(event) => {
-          const nextDate = event.target.value;
-          setCheckIn(nextDate);
+                <label className="sh-search-date-label">
+                  <span>Check-in</span>
+                  <span className="sh-date-control">
+                    {!checkIn && (
+                      <span className="sh-date-placeholder">Add date</span>
+                    )}
+                    <input
+                      className={!checkIn ? "is-empty" : ""}
+                      type="date"
+                      value={checkIn}
+                      onChange={(event) => {
+                        const nextDate = event.target.value;
+                        setCheckIn(nextDate);
 
-          if (checkOut && nextDate && checkOut < nextDate) {
-            setCheckOut("");
-          }
-        }}
-        min={new Date().toLocaleDateString("en-CA")}
-        aria-label="Check-in date"
-        required
-      />
-    </span>
-  </label>
+                        if (checkOut && nextDate && checkOut < nextDate) {
+                          setCheckOut("");
+                        }
+                      }}
+                      min={new Date().toLocaleDateString("en-CA")}
+                      aria-label="Check-in date"
+                      required
+                    />
+                  </span>
+                </label>
 
-  <label className="sh-search-date-label">
-    <span>Check-out</span>
-    <span className="sh-date-control">
-      {!checkOut && (
-        <span className="sh-date-placeholder">Add date</span>
-      )}
-      <input
-        className={!checkOut ? "is-empty" : ""}
-        type="date"
-        value={checkOut}
-        onChange={(event) => setCheckOut(event.target.value)}
-        min={checkIn || new Date().toLocaleDateString("en-CA")}
-        aria-label="Check-out date"
-        required
-      />
-    </span>
-  </label>
-</div>
+                <label className="sh-search-date-label">
+                  <span>Check-out</span>
+                  <span className="sh-date-control">
+                    {!checkOut && (
+                      <span className="sh-date-placeholder">Add date</span>
+                    )}
+                    <input
+                      className={!checkOut ? "is-empty" : ""}
+                      type="date"
+                      value={checkOut}
+                      onChange={(event) => setCheckOut(event.target.value)}
+                      min={checkIn || new Date().toLocaleDateString("en-CA")}
+                      aria-label="Check-out date"
+                      required
+                    />
+                  </span>
+                </label>
+              </div>
 
               <label className="sh-search-guests">
                 <span>Guests</span>
@@ -1493,6 +1735,12 @@ if (active) setProperties(completeProperties);
             title="Elite stays"
             description="Some of our loveliest places to stay, all in one place."
             properties={eliteProperties}
+          />
+
+          <PropertyCarousel
+            title="Holiday Hideaways"
+            description="Find your somewhere. Explore these featured places to stay."
+            properties={holidayHideawayProperties}
           />
 
           <PropertyCarousel
@@ -1581,47 +1829,46 @@ if (active) setProperties(completeProperties);
         </div>
       </section>
 
+      <footer className="sh-footer">
+        <div className="sh-footer-grid">
+          <div className="sh-footer-brand">
+            <Link to="/" className="sh-footer-logo">
+              Static Holidays
+            </Link>
+            <p>Lovely places to stay. Memorable moments to make.</p>
+          </div>
 
-  <footer className="sh-footer">
-    <div className="sh-footer-grid">
-      <div className="sh-footer-brand">
-        <Link to="/" className="sh-footer-logo">
-          Static Holidays
-        </Link>
-        <p>Lovely places to stay. Memorable moments to make.</p>
-      </div>
+          <div className="sh-footer-column">
+            <h3>Explore</h3>
+            <Link to="/properties">Explore stays</Link>
+            <Link to="/dashboard">List your property</Link>
+            <Link to="/contact">Contact us</Link>
+          </div>
 
-      <div className="sh-footer-column">
-        <h3>Explore</h3>
-        <Link to="/properties">Explore stays</Link>
-        <Link to="/dashboard">List your property</Link>
-        <Link to="/contact">Contact us</Link>
-      </div>
+          <div className="sh-footer-column">
+            <h3>Guest information</h3>
+            <Link to="/booking-terms">Booking Terms &amp; Conditions</Link>
+            <Link to="/cancellation-policy">Cancellation Policy</Link>
+            <Link to="/travel-insurance">Travel Insurance Information</Link>
+          </div>
 
-      <div className="sh-footer-column">
-        <h3>Guest information</h3>
-        <Link to="/booking-terms">Booking Terms &amp; Conditions</Link>
-        <Link to="/cancellation-policy">Cancellation Policy</Link>
-        <Link to="/travel-insurance">Travel Insurance Information</Link>
-      </div>
+          <div className="sh-footer-column">
+            <h3>Privacy &amp; legal</h3>
+            <Link to="/privacy-policy">GDPR &amp; Privacy Policy</Link>
+            <Link to="/cookie-policy">Cookie Policy</Link>
+          </div>
 
-      <div className="sh-footer-column">
-        <h3>Privacy &amp; legal</h3>
-        <Link to="/privacy-policy">GDPR &amp; Privacy Policy</Link>
-        <Link to="/cookie-policy">Cookie Policy</Link>
-      </div>
+          <div className="sh-footer-column">
+            <h3>Property owners</h3>
+            <Link to="/owner-terms">Owner Terms &amp; Conditions</Link>
+          </div>
+        </div>
 
-      <div className="sh-footer-column">
-        <h3>Property owners</h3>
-        <Link to="/owner-terms">Owner Terms &amp; Conditions</Link>
-      </div>
-    </div>
-
-    <div className="sh-footer-bottom">
-      <p>© {new Date().getFullYear()} Static Holidays. All rights reserved.</p>
-      <Link to="/properties">Explore all stays →</Link>
-    </div>
-  </footer>
+        <div className="sh-footer-bottom">
+          <p>© {new Date().getFullYear()} Static Holidays. All rights reserved.</p>
+          <Link to="/properties">Explore all stays →</Link>
+        </div>
+      </footer>
     </main>
   );
 }
