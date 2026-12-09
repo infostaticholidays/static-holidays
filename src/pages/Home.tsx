@@ -15,6 +15,7 @@ type PropertyImage = {
 type Property = {
   id: string;
   title?: string | null;
+  membership_tier?: "host" | "super" | "elite" | null;
   description?: string | null;
   location?: string | null;
   address?: string | null;
