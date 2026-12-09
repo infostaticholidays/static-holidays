@@ -353,36 +353,13 @@ function sortEliteProperties(
   promotedPropertyIds: Set<string>,
   dayNumber: number
 ): Property[] {
-  const promoted = properties.filter((property) =>
-    promotedPropertyIds.has(property.id)
+  return sortDailyHomepageProperties(
+    properties.filter(
+      (property) => property.membership_tier === "elite"
+    ),
+    promotedPropertyIds,
+    dayNumber
   );
-
-  const regular = properties.filter(
-    (property) => !promotedPropertyIds.has(property.id)
-  );
-
-  const fairPromotedOrder = rotatePropertiesByOwner(
-    promoted,
-    dayNumber,
-    "elite-promoted"
-  );
-
-  const topFive = rotateArray(
-    fairPromotedOrder,
-    dayNumber % Math.max(fairPromotedOrder.length, 1)
-  ).slice(0, 5);
-
-  const topFiveIds = new Set(topFive.map((property) => property.id));
-
-  const remainingPromoted = fairPromotedOrder.filter(
-    (property) => !topFiveIds.has(property.id)
-  );
-
-  return [
-    ...topFive,
-    ...remainingPromoted,
-    ...rotatePropertiesByOwner(regular, dayNumber, "elite-regular"),
-  ];
 }
 
 function getPropertyImage(property: Property): string | undefined {
