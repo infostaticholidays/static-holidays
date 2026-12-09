@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -205,6 +204,30 @@ function formatPrice(price: number | null): string {
   }).format(price);
 }
 
+function getMembershipTierRank(property: Property): number {
+  const tierOrder: Record<"elite" | "super" | "host", number> = {
+    elite: 0,
+    super: 1,
+    host: 2,
+  };
+
+  return tierOrder[property.membership_tier ?? "host"];
+}
+
+function sortByMembershipTier(properties: Property[]): Property[] {
+  return [...properties].sort((a, b) => {
+    const tierDifference =
+      getMembershipTierRank(a) - getMembershipTierRank(b);
+
+    if (tierDifference !== 0) return tierDifference;
+
+    const aDate = a.created_at ? new Date(a.created_at).getTime() : 0;
+    const bDate = b.created_at ? new Date(b.created_at).getTime() : 0;
+
+    return bDate - aDate;
+  });
+}
+
 function hasEnabledFlag(property: Property, fields: string[]): boolean {
   return fields.some((field) => {
     const value = property[field];
@@ -374,7 +397,7 @@ function PropertyCarousel({
   return (
     <section className="sh-section">
       <div className="sh-section-heading">
-        <div>
+                <div>
           <p className="sh-section-kicker">EXPLORE STATIC HOLIDAYS</p>
           <h2>{title}</h2>
           <p className="sh-section-description">{description}</p>
@@ -593,7 +616,7 @@ const completeProperties = validProperties.map((property) => ({
 }));
 
 if (active) setProperties(completeProperties);
-      
+
       } catch (error) {
         console.error("Could not load homepage properties:", error);
         if (active) setLoadError(true);
@@ -617,21 +640,22 @@ if (active) setProperties(completeProperties);
     });
   }, [properties]);
 
-  const featuredProperties = useMemo(
-    () => publishedProperties.filter((property) => property.featured).slice(0, 12),
+  const orderedPublishedProperties = useMemo(
+    () => sortByMembershipTier(publishedProperties),
     [publishedProperties]
   );
 
-  const latestProperties = useMemo(
+  const eliteProperties = useMemo(
     () =>
-      [...publishedProperties]
-        .sort((a, b) => {
-          const aDate = a.created_at ? new Date(a.created_at).getTime() : 0;
-          const bDate = b.created_at ? new Date(b.created_at).getTime() : 0;
-          return bDate - aDate;
-        })
-        .slice(0, 12),
-    [publishedProperties]
+      orderedPublishedProperties.filter(
+        (property) => property.membership_tier === "elite"
+      ),
+    [orderedPublishedProperties]
+  );
+
+  const discoverMoreProperties = useMemo(
+    () => orderedPublishedProperties.slice(0, 12),
+    [orderedPublishedProperties]
   );
 
   const affordableProperties = useMemo(
@@ -648,8 +672,10 @@ if (active) setProperties(completeProperties);
 
   const dogFriendlyProperties = useMemo(
     () =>
-      publishedProperties.filter((property) =>
-        matchesCategory(property, categories[0])
+      sortByMembershipTier(
+        publishedProperties.filter((property) =>
+          matchesCategory(property, categories[0])
+        )
       ),
     [publishedProperties]
   );
@@ -767,11 +793,11 @@ if (active) setProperties(completeProperties);
         .sh-eyebrow { display: inline-block; margin-bottom: 18px; color: #e2eee2; font-size: 11px; font-weight: 750; letter-spacing: 2.8px; }
         .sh-hero h1 { margin: 0; color: white; font-size: clamp(44px,6vw,76px); line-height: 1.02; font-weight: 680; letter-spacing: -3.5px; }
         .sh-hero-subtitle { max-width: 470px; margin: 22px 0 32px; color: #f0f5ef; font-size: 17px; line-height: 1.7; }
-        
+
         .sh-search {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 16px;
+                    gap: 16px;
           width: 100%;
           max-width: 660px;
           margin-top: 28px;
@@ -1080,8 +1106,8 @@ if (active) setProperties(completeProperties);
         .sh-plan-card > a { display: inline-block; margin-top: 8px; color: var(--sh-green); font-size: 13px; font-weight: 750; }
         .sh-plan-card > a span { margin-left: 6px; }
         .sh-plan-note { margin-top: 22px; padding-top: 15px; border-top: 1px solid var(--sh-border); font-size: 11px !important; }
-       
-      
+
+
         .sh-footer {
           margin-top: 55px;
           padding: 42px clamp(22px, 5vw, 76px) 20px;
@@ -1171,7 +1197,7 @@ if (active) setProperties(completeProperties);
           color: #d4e2d3 !important;
           font-size: 11px !important;
           line-height: 1.7;
-        }
+                  }
 
         .sh-footer-bottom a {
           color: #ffffff !important;
@@ -1286,7 +1312,7 @@ if (active) setProperties(completeProperties);
               Your next escape awaits
             </span>
           </span>
-       
+
         </Link>
 
 
@@ -1301,7 +1327,7 @@ if (active) setProperties(completeProperties);
       <section className="sh-hero">
         <div className="sh-hero-inner">
           <div className="sh-hero-copy">
-           
+
 <span className="sh-eyebrow">YOUR NEXT UK GETAWAY</span>
   <h1>Find your somewhere.</h1>
 <p className="sh-hero-subtitle">
@@ -1310,7 +1336,7 @@ if (active) setProperties(completeProperties);
 </p>
 
 
-         
+
             <p className="sh-search-title">Find your perfect stay</p>
 
             <form className="sh-search" onSubmit={handleSearch}>
@@ -1464,13 +1490,9 @@ if (active) setProperties(completeProperties);
           )}
 
           <PropertyCarousel
-            title="Handpicked stays"
-            description="Welcoming places for your next UK escape."
-            properties={
-              featuredProperties.length > 0
-                ? featuredProperties
-                : latestProperties.slice(0, 8)
-            }
+            title="Elite stays"
+            description="Some of our loveliest places to stay, all in one place."
+            properties={eliteProperties}
           />
 
           <PropertyCarousel
@@ -1538,7 +1560,7 @@ if (active) setProperties(completeProperties);
           <PropertyCarousel
             title="Discover more places"
             description="Take a look at the latest published stays."
-            properties={latestProperties}
+            properties={discoverMoreProperties}
           />
         </>
       )}
@@ -1559,7 +1581,7 @@ if (active) setProperties(completeProperties);
         </div>
       </section>
 
-      
+
   <footer className="sh-footer">
     <div className="sh-footer-grid">
       <div className="sh-footer-brand">
@@ -1603,4 +1625,3 @@ if (active) setProperties(completeProperties);
     </main>
   );
 }
-   
