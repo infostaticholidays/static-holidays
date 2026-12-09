@@ -567,13 +567,32 @@ export default function Home() {
           current.push(image);
           imageMap.set(image.property_id, current);
         });
+const { data: membershipData, error: membershipError } =
+  await supabase.rpc("get_public_property_membership_tiers");
 
-        const completeProperties = validProperties.map((property) => ({
-          ...property,
-          galleryImages: imageMap.get(property.id) ?? [],
-        }));
+if (membershipError) {
+  console.warn("Could not load membership badges:", membershipError);
+}
 
-        if (active) setProperties(completeProperties);
+type MembershipTier = "host" | "super" | "elite";
+
+const membershipByProperty = new Map<string, MembershipTier>(
+  (membershipData ?? []).map(
+    (item: { property_id: string; membership_tier: MembershipTier }) => [
+      item.property_id,
+      item.membership_tier,
+    ]
+  )
+);
+
+const completeProperties = validProperties.map((property) => ({
+  ...property,
+  membership_tier: membershipByProperty.get(property.id) ?? "host",
+  galleryImages: imageMap.get(property.id) ?? [],
+}));
+
+if (active) setProperties(completeProperties);
+      
       } catch (error) {
         console.error("Could not load homepage properties:", error);
         if (active) setLoadError(true);
