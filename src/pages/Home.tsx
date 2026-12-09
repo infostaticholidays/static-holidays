@@ -242,20 +242,56 @@ function rotatePropertiesByOwner(
   return result;
 }
 
-function getTierOrder(dayNumber: number): Array<"elite" | "super" | "host"> {
-  const standardOrder: Array<"elite" | "super" | "host"> = [
+
+function sortDailyHomepageProperties(
+  properties: Property[],
+  promotedPropertyIds: Set<string>,
+  dayNumber: number
+): Property[] {
+  const fixedTierOrder: Array<"elite" | "super" | "host"> = [
     "elite",
     "super",
     "host",
   ];
 
-  /*
-   * The three tiers take turns at the front:
-   * Day 1: Elite, Super, Host
-   * Day 2: Super, Host, Elite
-   * Day 3: Host, Elite, Super
-   */
-  return rotateArray(standardOrder, dayNumber % 3);
+  const result: Property[] = [];
+
+  fixedTierOrder.forEach((tier) => {
+    const tierProperties = properties.filter(
+      (property) => (property.membership_tier ?? "host") === tier
+    );
+
+    const promoted = tierProperties.filter((property) =>
+      promotedPropertyIds.has(property.id)
+    );
+
+    const regular = tierProperties.filter(
+      (property) => !promotedPropertyIds.has(property.id)
+    );
+
+    const fairPromotedOrder = rotatePropertiesByOwner(
+      promoted,
+      dayNumber,
+      `${tier}-promoted`
+    );
+
+    const topFive = fairPromotedOrder.slice(0, 5);
+    const remainingPromoted = fairPromotedOrder.slice(5);
+
+    const fairRegularOrder = rotatePropertiesByOwner(
+      regular,
+      dayNumber,
+      `${tier}-regular`
+    );
+
+    result.push(
+      ...topFive,
+      ...remainingPromoted,
+      ...fairRegularOrder
+    );
+  });
+
+  return result;
 }
 
 function sortDailyHomepageProperties(
