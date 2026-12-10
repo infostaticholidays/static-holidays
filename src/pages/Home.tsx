@@ -535,8 +535,7 @@ function PropertyCard({ property }: { property: Property }) {
     }}
   />
 )}
-
-        {property.membership_tier && (
+{!property.featured && property.membership_tier && (
           <img
             src={
               property.membership_tier === "elite"
