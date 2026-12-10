@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -28,11 +29,13 @@ type Property = {
   is_published?: boolean;
   status?: string;
 };
+
 type Promotion = {
   property_id: string;
   starts_at: string;
   expires_at: string;
 };
+
 const featureOptions = [
   "dogs welcome",
   "cottages",
@@ -230,7 +233,6 @@ export default function Properties() {
 
       const { data, error } = await query;
 
-   
       if (!active) return;
 
       if (error) {
@@ -262,7 +264,7 @@ export default function Properties() {
           }
         }
 
-        // Load the same active promotions used by the homepage.
+        // Load active property promotions.
         let promotedPropertyIds = new Set<string>();
 
         if (location.pathname !== "/my-properties") {
@@ -297,8 +299,6 @@ export default function Properties() {
             ...property,
             membership_tier:
               membershipByProperty.get(property.id) ?? "host",
-            // On the public listings page, active promotions control the
-            // Featured badge. Preserve the existing flag on My Properties.
             featured:
               location.pathname === "/my-properties"
                 ? Boolean(property.featured)
@@ -330,11 +330,9 @@ export default function Properties() {
         });
 
         setProperties(rankedProperties);
-
       }
 
       setLoading(false);
-
     }
 
     fetchProperties();
@@ -894,49 +892,50 @@ export default function Properties() {
                     boxShadow: "0 6px 24px rgba(21, 62, 42, 0.06)",
                   }}
                 >
-              
-<div style={{ position: "relative" }}>
-  <img
-    src={imageUrl}
-    alt={property.title || "Holiday accommodation"}
-    loading="lazy"
-    style={{
-      width: "100%",
-      height: "230px",
-      objectFit: "cover",
-      display: "block",
-    }}
-  />
+                  <div style={{ position: "relative" }}>
+                    <img
+                      src={imageUrl}
+                      alt={property.title || "Holiday accommodation"}
+                      loading="lazy"
+                      style={{
+                        width: "100%",
+                        height: "230px",
+                        objectFit: "cover",
+                        display: "block",
+                      }}
+                    />
 
-  {property.membership_tier && (
-    <img
-      src={
-      {property.featured
-  ? property.membership_tier === "elite"
-    ? "/elite-host-featured.png.png"
-    : property.membership_tier === "super"
-    ? "/super-host-featured.png.png"
-    : "/host-free-featured.png.png"
-          : property.membership_tier === "elite"
-          ? "/static-holidays-elite-host%20(1).png"
-          : property.membership_tier === "super"
-          ? "/static-holidays-super-host%20(1).png"
-          : "/static-holidays-host-free.png"
-      }
-      alt={`${property.membership_tier} ${property.featured ? "featured " : ""}membership badge`}
-      style={{
-        position: "absolute",
-        top: "10px",
-        right: "10px",
-        width: "105px",
-        height: "105px",
-        objectFit: "contain",
-        zIndex: 2,
-        pointerEvents: "none",
-      }}
-    />
-  )}
-</div>
+                    {property.membership_tier && (
+                      <img
+                        src={
+                          property.featured
+                            ? property.membership_tier === "elite"
+                              ? "/elite-host-featured.png.png"
+                              : property.membership_tier === "super"
+                              ? "/super-host-featured.png.png"
+                              : "/host-free-featured.png.png"
+                            : property.membership_tier === "elite"
+                            ? "/static-holidays-elite-host%20(1).png"
+                            : property.membership_tier === "super"
+                            ? "/static-holidays-super-host%20(1).png"
+                            : "/static-holidays-host-free.png"
+                        }
+                        alt={`${property.membership_tier} ${
+                          property.featured ? "featured " : ""
+                        }membership badge`}
+                        style={{
+                          position: "absolute",
+                          top: "10px",
+                          right: "10px",
+                          width: "105px",
+                          height: "105px",
+                          objectFit: "contain",
+                          zIndex: 2,
+                          pointerEvents: "none",
+                        }}
+                      />
+                    )}
+                  </div>
 
                   <div style={{ padding: "22px" }}>
                     <h3
