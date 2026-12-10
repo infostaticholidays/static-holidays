@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -183,16 +182,10 @@ function rotateArray<T>(items: T[], amount: number): T[] {
 }
 
 
-function getTierOrder(dayNumber: number): Array<"host" | "super" | "elite"> {
-  const tiers: Array<"host" | "super" | "elite"> = [
-    "elite",
-    "super",
-    "host",
-  ];
-
-  const offset = ((dayNumber % tiers.length) + tiers.length) % tiers.length;
-
-  return [...tiers.slice(offset), ...tiers.slice(0, offset)];
+function getTierOrder(_dayNumber: number): Array<"elite" | "super" | "host"> {
+  // Membership tiers always remain in this order. Daily rotation only
+  // changes the order of properties within each tier.
+  return ["elite", "super", "host"];
 }
 
 
@@ -386,6 +379,33 @@ function getPropertyPrice(property: Property): number | null {
 
   const price = Number(value);
   return Number.isFinite(price) && price >= 0 ? price : null;
+}
+
+function sortAffordableHomepageProperties(
+  properties: Property[],
+  promotedPropertyIds: Set<string>
+): Property[] {
+  const result: Property[] = [];
+  const tierOrder: Array<"elite" | "super" | "host"> = ["elite", "super", "host"];
+
+  tierOrder.forEach((tier) => {
+    const tierProperties = properties.filter(
+      (property) => (property.membership_tier ?? "host") === tier
+    );
+    const byPrice = (a: Property, b: Property) =>
+      (getPropertyPrice(a) ?? Infinity) - (getPropertyPrice(b) ?? Infinity);
+
+    const promoted = tierProperties
+      .filter((property) => promotedPropertyIds.has(property.id))
+      .sort(byPrice);
+    const regular = tierProperties
+      .filter((property) => !promotedPropertyIds.has(property.id))
+      .sort(byPrice);
+
+    result.push(...promoted, ...regular);
+  });
+
+  return result;
 }
 
 function formatPrice(price: number | null): string {
@@ -835,6 +855,7 @@ export default function Home() {
     return properties.filter((property) => {
       if (property.is_published === false) return false;
       if (property.status && property.status !== "published") return false;
+      if (property.title?.toLowerCase().includes("[test only]")) return false;
       return true;
     });
   }, [properties]);
@@ -884,14 +905,13 @@ export default function Home() {
 
   const affordableProperties = useMemo(
     () =>
-      [...publishedProperties]
-        .filter((property) => getPropertyPrice(property) !== null)
-        .sort(
-          (a, b) =>
-            getPropertyPrice(a)! - getPropertyPrice(b)!
-        )
-        .slice(0, 20),
-    [publishedProperties]
+      sortAffordableHomepageProperties(
+        publishedProperties.filter(
+          (property) => getPropertyPrice(property) !== null
+        ),
+        promotedPropertyIds
+      ).slice(0, 20),
+    [publishedProperties, promotedPropertyIds]
   );
 
   const dogFriendlyProperties = useMemo(
@@ -908,52 +928,86 @@ export default function Home() {
 
   const cottageProperties = useMemo(
     () =>
-      publishedProperties.filter((property) =>
-        matchesCategory(property, categories[1])
+      sortDailyHomepageProperties(
+        publishedProperties.filter((property) =>
+          matchesCategory(property, categories[1])
+        ),
+        promotedPropertyIds,
+        rotationDay.number
       ),
-    [publishedProperties]
+    [publishedProperties, promotedPropertyIds, rotationDay]
   );
 
   const hotTubProperties = useMemo(
     () =>
-      publishedProperties.filter((property) =>
-        matchesCategory(property, categories[2])
+      sortDailyHomepageProperties(
+        publishedProperties.filter((property) =>
+          matchesCategory(property, categories[2])
+        ),
+        promotedPropertyIds,
+        rotationDay.number
       ),
-    [publishedProperties]
+    [publishedProperties, promotedPropertyIds, rotationDay]
   );
 
   const equineProperties = useMemo(
     () =>
-      publishedProperties.filter((property) =>
-        matchesCategory(property, categories[3])
+      sortDailyHomepageProperties(
+        publishedProperties.filter((property) =>
+          matchesCategory(property, categories[3])
+        ),
+        promotedPropertyIds,
+        rotationDay.number
       ),
-    [publishedProperties]
+    [publishedProperties, promotedPropertyIds, rotationDay]
   );
 
   const walesProperties = useMemo(
-    () => publishedProperties.filter((property) => matchesDestination(property, "Wales")),
-    [publishedProperties]
+    () =>
+      sortDailyHomepageProperties(
+        publishedProperties.filter((property) =>
+          matchesDestination(property, "Wales")
+        ),
+        promotedPropertyIds,
+        rotationDay.number
+      ),
+    [publishedProperties, promotedPropertyIds, rotationDay]
   );
 
   const scotlandProperties = useMemo(
     () =>
-      publishedProperties.filter((property) =>
-        matchesDestination(property, "Scotland")
+      sortDailyHomepageProperties(
+        publishedProperties.filter((property) =>
+          matchesDestination(property, "Scotland")
+        ),
+        promotedPropertyIds,
+        rotationDay.number
       ),
-    [publishedProperties]
+    [publishedProperties, promotedPropertyIds, rotationDay]
   );
 
   const devonProperties = useMemo(
-    () => publishedProperties.filter((property) => matchesDestination(property, "Devon")),
-    [publishedProperties]
+    () =>
+      sortDailyHomepageProperties(
+        publishedProperties.filter((property) =>
+          matchesDestination(property, "Devon")
+        ),
+        promotedPropertyIds,
+        rotationDay.number
+      ),
+    [publishedProperties, promotedPropertyIds, rotationDay]
   );
 
   const cornwallProperties = useMemo(
     () =>
-      publishedProperties.filter((property) =>
-        matchesDestination(property, "Cornwall")
+      sortDailyHomepageProperties(
+        publishedProperties.filter((property) =>
+          matchesDestination(property, "Cornwall")
+        ),
+        promotedPropertyIds,
+        rotationDay.number
       ),
-    [publishedProperties]
+    [publishedProperties, promotedPropertyIds, rotationDay]
   );
 
   function handleSearch(event: React.FormEvent<HTMLFormElement>) {
@@ -1850,3 +1904,5 @@ export default function Home() {
     </main>
   );
 }
+
+
