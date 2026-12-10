@@ -911,12 +911,12 @@ export default function Properties() {
   {property.membership_tier && (
     <img
       src={
-        property.featured
-          ? property.membership_tier === "elite"
-            ? "/elite-host-featured.png"
-            : property.membership_tier === "super"
-            ? "/super-host-featured.png"
-            : "/host-free-featured.png"
+      {property.featured
+  ? property.membership_tier === "elite"
+    ? "/elite-host-featured.png.png"
+    : property.membership_tier === "super"
+    ? "/super-host-featured.png.png"
+    : "/host-free-featured.png.png"
           : property.membership_tier === "elite"
           ? "/static-holidays-elite-host%20(1).png"
           : property.membership_tier === "super"
