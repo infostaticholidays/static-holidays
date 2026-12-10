@@ -297,6 +297,12 @@ export default function Properties() {
             ...property,
             membership_tier:
               membershipByProperty.get(property.id) ?? "host",
+            // On the public listings page, active promotions control the
+            // Featured badge. Preserve the existing flag on My Properties.
+            featured:
+              location.pathname === "/my-properties"
+                ? Boolean(property.featured)
+                : promotedPropertyIds.has(property.id),
           })
         );
 
@@ -902,46 +908,34 @@ export default function Properties() {
     }}
   />
 
-  {property.featured && (
-    <span
+  {property.membership_tier && (
+    <img
+      src={
+        property.featured
+          ? property.membership_tier === "elite"
+            ? "/elite-host-featured.png"
+            : property.membership_tier === "super"
+            ? "/super-host-featured.png"
+            : "/host-free-featured.png"
+          : property.membership_tier === "elite"
+          ? "/static-holidays-elite-host%20(1).png"
+          : property.membership_tier === "super"
+          ? "/static-holidays-super-host%20(1).png"
+          : "/static-holidays-host-free.png"
+      }
+      alt={`${property.membership_tier} ${property.featured ? "featured " : ""}membership badge`}
       style={{
         position: "absolute",
-        top: "14px",
-        left: "14px",
-        padding: "7px 11px",
-        borderRadius: "20px",
-        background: "#ffffff",
-        color: "#17643b",
-        fontWeight: 700,
-        fontSize: "12px",
+        top: "10px",
+        right: "10px",
+        width: "105px",
+        height: "105px",
+        objectFit: "contain",
+        zIndex: 2,
+        pointerEvents: "none",
       }}
-    >
-      ★ Featured
-    </span>
+    />
   )}
-
-{property.membership_tier && (
-  <img
-    src={
-      property.membership_tier === "elite"
-        ? "/static-holidays-elite-host%20(1).png"
-        : property.membership_tier === "super"
-        ? "/static-holidays-super-host%20(1).png"
-        : "/static-holidays-host-free.png"
-    }
-    alt={`${property.membership_tier} membership badge`}
-    style={{
-      position: "absolute",
-      top: "10px",
-      right: "10px",
-      width: "105px",
-      height: "105px",
-      objectFit: "contain",
-      zIndex: 2,
-      pointerEvents: "none",
-    }}
-  />
-)}
 </div>
 
                   <div style={{ padding: "22px" }}>
