@@ -513,9 +513,28 @@ function PropertyCard({ property }: { property: Property }) {
           </div>
         )}
 
-        {property.featured && (
-          <span className="sh-featured-label">Featured stay</span>
-        )}
+       {property.featured && (
+  <img
+    src={
+      property.membership_tier === "elite"
+        ? "/elite-host-featured.png.png"
+        : property.membership_tier === "super"
+        ? "/super-host-featured.png.png"
+        : "/host-free-featured.png.png"
+    }
+    alt={`${property.membership_tier ?? "host"} featured badge`}
+    style={{
+      position: "absolute",
+      top: "10px",
+      left: "10px",
+      width: "105px",
+      height: "105px",
+      objectFit: "contain",
+      zIndex: 2,
+      pointerEvents: "none",
+    }}
+  />
+)}
 
         {property.membership_tier && (
           <img
