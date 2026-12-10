@@ -6,6 +6,7 @@ import { supabase } from "../lib/supabase";
 type Property = {
   id: string;
   title: string | null;
+  membership_tier?: "elite" | "super" | "host" | null;
   description?: string | null;
   location: string | null;
   address?: string | null;
