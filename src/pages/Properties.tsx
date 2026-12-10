@@ -29,7 +29,11 @@ type Property = {
   is_published?: boolean;
   status?: string;
 };
-
+type Promotion = {
+  property_id: string;
+  starts_at: string;
+  expires_at: string;
+};
 const featureOptions = [
   "dogs welcome",
   "cottages",
