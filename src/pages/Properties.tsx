@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -238,37 +237,6 @@ export default function Properties() {
         console.error("Could not load properties:", error);
         setProperties([]);
       } else {
-        const membershipByProperty = new Map<
-          string,
-          "elite" | "super" | "host"
-        >();
-
-        // Membership priority is only needed on the public search page.
-        if (location.pathname !== "/my-properties") {
-          const { data: membershipData, error: membershipError } =
-            await supabase.rpc("get_public_property_membership_tiers");
-
-          if (membershipError) {
-            console.error("Could not load membership priorities:", membershipError);
-          } else {
-            (membershipData || []).forEach((item) => {
-              membershipByProperty.set(
-                item.property_id,
-                item.membership_tier
-              );
-            });
-          }
-        }
-
-        const rankedProperties = ((data || []) as Property[]).map(
-          (property) => ({
-            ...property,
-            membership_tier:
-              membershipByProperty.get(property.id) ?? "host",
-          })
-        );
-
-
         const membershipByProperty = new Map<
           string,
           "elite" | "super" | "host"
