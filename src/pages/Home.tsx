@@ -845,11 +845,12 @@ export default function Home() {
             .map((promotion) => promotion.property_id)
         );
 
-        const completeProperties = validProperties.map((property) => ({
-          ...property,
-          membership_tier: membershipByProperty.get(property.id) ?? "host",
-          galleryImages: imageMap.get(property.id) ?? [],
-        }));
+      const completeProperties = validProperties.map((property) => ({
+  ...property,
+  membership_tier: membershipByProperty.get(property.id) ?? "host",
+  featured: activePromotionIds.has(property.id),
+  galleryImages: imageMap.get(property.id) ?? [],
+}));
 
         if (active) {
           setProperties(completeProperties);
