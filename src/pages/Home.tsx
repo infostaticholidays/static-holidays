@@ -182,6 +182,20 @@ function rotateArray<T>(items: T[], amount: number): T[] {
   return [...items.slice(offset), ...items.slice(0, offset)];
 }
 
+
+function getTierOrder(dayNumber: number): Array<"host" | "super" | "elite"> {
+  const tiers: Array<"host" | "super" | "elite"> = [
+    "elite",
+    "super",
+    "host",
+  ];
+
+  const offset = ((dayNumber % tiers.length) + tiers.length) % tiers.length;
+
+  return [...tiers.slice(offset), ...tiers.slice(0, offset)];
+}
+
+
 /*
  * Properties are grouped by owner and then shown in a round-robin order.
  * This prevents an owner with several properties from taking every
