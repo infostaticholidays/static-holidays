@@ -526,7 +526,7 @@ function PropertyCard({ property }: { property: Property }) {
     style={{
       position: "absolute",
       top: "10px",
-      left: "10px",
+     right: "10px",
       width: "105px",
       height: "105px",
       objectFit: "contain",
