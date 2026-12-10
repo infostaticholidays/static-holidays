@@ -268,19 +268,95 @@ export default function Properties() {
           })
         );
 
+
+        const membershipByProperty = new Map<
+          string,
+          "elite" | "super" | "host"
+        >();
+
+        // Load membership tiers for the public properties page.
+        if (location.pathname !== "/my-properties") {
+          const { data: membershipData, error: membershipError } =
+            await supabase.rpc("get_public_property_membership_tiers");
+
+          if (membershipError) {
+            console.error(
+              "Could not load membership priorities:",
+              membershipError
+            );
+          } else {
+            (membershipData || []).forEach((item) => {
+              membershipByProperty.set(
+                item.property_id,
+                item.membership_tier
+              );
+            });
+          }
+        }
+
+        // Load the same active promotions used by the homepage.
+        let promotedPropertyIds = new Set<string>();
+
+        if (location.pathname !== "/my-properties") {
+          const { data: promotionData, error: promotionError } =
+            await supabase.rpc("get_public_active_property_promotions");
+
+          if (promotionError) {
+            console.error(
+              "Could not load active property promotions:",
+              promotionError
+            );
+          } else {
+            const activePromotions = (promotionData || []) as Promotion[];
+
+            promotedPropertyIds = new Set(
+              activePromotions
+                .filter(
+                  (promotion) =>
+                    promotion.property_id &&
+                    promotion.starts_at &&
+                    promotion.expires_at &&
+                    new Date(promotion.starts_at).getTime() <= Date.now() &&
+                    new Date(promotion.expires_at).getTime() > Date.now()
+                )
+                .map((promotion) => promotion.property_id)
+            );
+          }
+        }
+
+        const rankedProperties = ((data || []) as Property[]).map(
+          (property) => ({
+            ...property,
+            membership_tier:
+              membershipByProperty.get(property.id) ?? "host",
+          })
+        );
+
+        // Keep membership tiers fixed.
+        // Promotions only move properties within their own tier.
         const tierOrder = {
           elite: 0,
           super: 1,
           host: 2,
         };
 
-        rankedProperties.sort(
-          (a, b) =>
+        rankedProperties.sort((a, b) => {
+          const tierDifference =
             tierOrder[a.membership_tier ?? "host"] -
-            tierOrder[b.membership_tier ?? "host"]
-        );
+            tierOrder[b.membership_tier ?? "host"];
+
+          if (tierDifference !== 0) {
+            return tierDifference;
+          }
+
+          const aPromoted = promotedPropertyIds.has(a.id);
+          const bPromoted = promotedPropertyIds.has(b.id);
+
+          return Number(bPromoted) - Number(aPromoted);
+        });
 
         setProperties(rankedProperties);
+
       }
 
       setLoading(false);
