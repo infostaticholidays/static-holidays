@@ -1,140 +1,135 @@
 
+
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 
-type Booking = Record<string, any>;
-type Property = Record<string, any>;
-type Profile = Record<string, any>;
-type Extra = Record<string, any>;
+type Row = Record<string, any>;
 
-function getCurrentMonth() {
+function currentMonth() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function getMonthDates(month: string) {
+function monthRange(month: string) {
   const [year, monthNumber] = month.split("-").map(Number);
-
   const start = `${year}-${String(monthNumber).padStart(2, "0")}-01`;
-
-  const nextMonthDate = new Date(year, monthNumber, 1);
-  const end = `${nextMonthDate.getFullYear()}-${String(
-    nextMonthDate.getMonth() + 1
-  ).padStart(2, "0")}-01`;
-
+  const next = new Date(year, monthNumber, 1);
+  const end = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-01`;
   return { start, end };
 }
 
-// Owner payout is in the month AFTER the holiday check-in month.
-function getPayoutDate(month: string) {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const payoutDate = new Date(year, monthNumber, 1);
-
-  return `${payoutDate.getFullYear()}-${String(
-    payoutDate.getMonth() + 1
-  ).padStart(2, "0")}-01`;
+function payoutDueDate(checkIn: string) {
+  const [year, month] = String(checkIn).slice(0, 10).split("-").map(Number);
+  const next = new Date(year, month, 1);
+  return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-01`;
 }
 
-function formatCurrency(value: number | string | null | undefined) {
-  const amount = Number(value || 0);
-
+function money(value: unknown) {
   return new Intl.NumberFormat("en-GB", {
     style: "currency",
     currency: "GBP",
-  }).format(Number.isFinite(amount) ? amount : 0);
+  }).format(Number(value || 0));
 }
 
-function formatDate(value: string | null | undefined) {
+function date(value: string | null | undefined) {
   if (!value) return "—";
+  const parsed = new Date(`${String(value).slice(0, 10)}T12:00:00`);
+  return Number.isNaN(parsed.getTime())
+    ? "—"
+    : parsed.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+}
 
-  return new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString(
-    "en-GB",
-    {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    }
+function planCommission(planId: string | null | undefined) {
+  const plan = String(planId || "").toLowerCase();
+  if (plan.includes("elite")) return 0.03;
+  if (plan.includes("super")) return 0.06;
+  return 0.12;
+}
+
+function ownerName(profile: Row | undefined, id: string) {
+  if (!profile) return `Owner (${id.slice(0, 8)}…)`;
+  return (
+    profile.full_name ||
+    profile.name ||
+    profile.display_name ||
+    [profile.first_name, profile.last_name].filter(Boolean).join(" ") ||
+    profile.email ||
+    `Owner (${id.slice(0, 8)}…)`
   );
 }
 
-function getOwnerName(profile: Profile | undefined, ownerId: string) {
-  if (!profile) return `Owner (${ownerId.slice(0, 8)}…)`;
+function statusText(status: string) {
+  if (status === "paid") return "Paid";
+  if (status === "on_hold") return "On hold";
+  if (status === "cancelled") return "Cancelled";
+  return "Scheduled";
+}
 
-  const possibleNames = [
-    profile.full_name,
-    profile.name,
-    profile.display_name,
-    profile.first_name && profile.last_name
-      ? `${profile.first_name} ${profile.last_name}`
-      : null,
-    profile.first_name,
-    profile.email,
-  ];
-
-  const name = possibleNames.find(
-    (value) => typeof value === "string" && value.trim()
-  );
-
-  return name || `Owner (${ownerId.slice(0, 8)}…)`;
+function statusStyle(status: string): React.CSSProperties {
+  if (status === "paid") return { background: "#eaf5ef", color: "#176b50" };
+  if (status === "on_hold") return { background: "#fff5df", color: "#946200" };
+  if (status === "cancelled") return { background: "#fceeee", color: "#a12d2d" };
+  return { background: "#edf2f7", color: "#40566d" };
 }
 
 export default function Finance() {
-  const [activeTab, setActiveTab] = useState<"income" | "owners">("owners");
-  const [selectedMonth, setSelectedMonth] = useState(getCurrentMonth());
+  const [tab, setTab] = useState<"owners" | "income">("owners");
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth());
 
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [extras, setExtras] = useState<Extra[]>([]);
+  const [bookings, setBookings] = useState<Row[]>([]);
+  const [properties, setProperties] = useState<Row[]>([]);
+  const [profiles, setProfiles] = useState<Row[]>([]);
+  const [subscriptions, setSubscriptions] = useState<Row[]>([]);
+  const [payments, setPayments] = useState<Row[]>([]);
+  const [payouts, setPayouts] = useState<Row[]>([]);
+  const [bankDetails, setBankDetails] = useState<Row[]>([]);
 
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
-  const [accessDenied, setAccessDenied] = useState(false);
-
+  const [notice, setNotice] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+
+  const [dueDates, setDueDates] = useState<Record<string, string>>({});
+  const [references, setReferences] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [expandedOwners, setExpandedOwners] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
 
-    async function loadFinanceData() {
+    async function load() {
       setLoading(true);
       setError("");
-      setAccessDenied(false);
+      setNotice("");
 
       try {
-        // Confirm the logged-in user is an administrator.
         const {
           data: { user },
           error: authError,
         } = await supabase.auth.getUser();
 
-        if (authError || !user) {
-          if (!cancelled) {
-            setAccessDenied(true);
-            setError("Please log in to access Finance.");
-          }
-          return;
-        }
+        if (authError) throw authError;
+        if (!user) throw new Error("Please log in to access Finance.");
 
-        const { data: profile, error: profileError } = await supabase
+        const { data: adminProfile, error: adminError } = await supabase
           .from("profiles")
           .select("role")
           .eq("id", user.id)
           .single();
 
-        if (profileError || profile?.role !== "admin") {
-          if (!cancelled) {
-            setAccessDenied(true);
-            setError("You do not have permission to view Finance.");
-          }
-          return;
+        if (adminError) throw adminError;
+        if (adminProfile?.role !== "admin") {
+          throw new Error("You do not have permission to view Finance.");
         }
 
-        // Account month is based on the holiday check-in month.
-        // Example: December selected = December check-ins.
-        const { start, end } = getMonthDates(selectedMonth);
+        const { start, end } = monthRange(selectedMonth);
 
-        const { data: bookingData, error: bookingError } = await supabase
+        const { data: bookingRows, error: bookingError } = await supabase
           .from("bookings")
           .select("*")
           .gte("check_in", start)
@@ -143,69 +138,169 @@ export default function Finance() {
 
         if (bookingError) throw bookingError;
 
-        const loadedBookings = bookingData || [];
-
-        const propertyIds = [
-          ...new Set(
-            loadedBookings
-              .map((booking: Booking) => booking.property_id)
-              .filter(Boolean)
-          ),
-        ];
-
+        const loadedBookings = bookingRows || [];
+        const bookingIds = loadedBookings.map((b) => b.id);
         const ownerIds = [
-          ...new Set(
-            loadedBookings
-              .map((booking: Booking) => booking.owner_id)
-              .filter(Boolean)
-          ),
+          ...new Set(loadedBookings.map((b) => b.owner_id).filter(Boolean)),
+        ];
+        const propertyIds = [
+          ...new Set(loadedBookings.map((b) => b.property_id).filter(Boolean)),
         ];
 
-        const bookingIds = loadedBookings.map(
-          (booking: Booking) => booking.id
-        );
+        let loadedProperties: Row[] = [];
+        let loadedProfiles: Row[] = [];
+        let loadedSubscriptions: Row[] = [];
+        let loadedPayments: Row[] = [];
+        let loadedPayouts: Row[] = [];
+        let loadedBankDetails: Row[] = [];
 
-        let loadedProperties: Property[] = [];
-        let loadedProfiles: Profile[] = [];
-        let loadedExtras: Extra[] = [];
-
-        // Load properties for this month's bookings.
-        if (propertyIds.length > 0) {
+        if (propertyIds.length) {
           const { data, error } = await supabase
             .from("properties")
             .select("*")
             .in("id", propertyIds);
-
           if (error) throw error;
-
           loadedProperties = data || [];
         }
 
-        // Load owner profile details.
-        if (ownerIds.length > 0) {
-          const { data, error } = await supabase
-            .from("profiles")
-            .select("*")
-            .in("id", ownerIds);
+        if (ownerIds.length) {
+          const [profileResult, subscriptionResult, bankResult] =
+            await Promise.all([
+              supabase.from("profiles").select("*").in("id", ownerIds),
+              supabase
+                .from("host_subscriptions")
+                .select("*")
+                .in("user_id", ownerIds)
+                .in("status", ["active", "trialing"]),
+              supabase
+                .from("host_bank_details")
+                .select("*")
+                .in("host_id", ownerIds),
+            ]);
 
-          if (error) {
-            console.warn("Could not load owner profiles:", error);
-          } else {
-            loadedProfiles = data || [];
-          }
+          if (profileResult.error) throw profileResult.error;
+          if (subscriptionResult.error) throw subscriptionResult.error;
+          if (bankResult.error) throw bankResult.error;
+
+          loadedProfiles = profileResult.data || [];
+          loadedSubscriptions = subscriptionResult.data || [];
+          loadedBankDetails = bankResult.data || [];
         }
 
-        // Load extras associated with bookings in this account month.
-        if (bookingIds.length > 0) {
-          const { data, error } = await supabase
-            .from("booking_extras")
-            .select("*")
-            .in("booking_id", bookingIds);
+        if (bookingIds.length) {
+          const [paymentResult, payoutResult] = await Promise.all([
+            supabase
+              .from("booking_payments")
+              .select("*")
+              .in("booking_id", bookingIds)
+              .eq("status", "paid")
+              .order("paid_at", { ascending: true }),
+            supabase
+              .from("host_payouts")
+              .select("*")
+              .in("booking_id", bookingIds),
+          ]);
 
-          if (error) {
-            console.warn("Could not load booking extras:", error);
-          } else {
-            loadedExtras = data || [];
+          if (paymentResult.error) throw paymentResult.error;
+          if (payoutResult.error) throw payoutResult.error;
+
+          loadedPayments = paymentResult.data || [];
+          loadedPayouts = payoutResult.data || [];
+        }
+
+        // Find each host's latest active/trialling membership.
+        const subscriptionByOwner = new Map<string, Row>();
+        loadedSubscriptions
+          .slice()
+          .sort((a, b) => {
+            const aDate = new Date(
+              a.started_at || a.current_period_start || a.created_at || 0
+            ).getTime();
+            const bDate = new Date(
+              b.started_at || b.current_period_start || b.created_at || 0
+            ).getTime();
+            return aDate - bDate;
+          })
+          .forEach((subscription) => {
+            subscriptionByOwner.set(subscription.user_id, subscription);
+          });
+
+        const paymentsByBooking = new Map<string, Row[]>();
+        loadedPayments.forEach((payment) => {
+          if (!paymentsByBooking.has(payment.booking_id)) {
+            paymentsByBooking.set(payment.booking_id, []);
+          }
+          paymentsByBooking.get(payment.booking_id)!.push(payment);
+        });
+
+        const payoutByBooking = new Map<string, Row>();
+        loadedPayouts.forEach((payout) => {
+          payoutByBooking.set(payout.booking_id, payout);
+        });
+
+        // Create missing payout records and refresh unpaid calculations.
+        // Paid and cancelled payout records are never changed here.
+        for (const booking of loadedBookings) {
+          const ownerId = booking.owner_id;
+          if (!ownerId) continue;
+
+          const holidayPayments = paymentsByBooking.get(booking.id) || [];
+          const gross = holidayPayments.reduce(
+            (sum, payment) => sum + Number(payment.amount || 0),
+            0
+          );
+
+          // No successful holiday payment means there is nothing to pay out.
+          if (gross <= 0) continue;
+
+          const subscription = subscriptionByOwner.get(ownerId);
+          const rate = planCommission(subscription?.plan_id);
+          const commission = Math.round(gross * rate * 100) / 100;
+          const payoutAmount = Math.round((gross - commission) * 100) / 100;
+          const existing = payoutByBooking.get(booking.id);
+
+          const payoutValues = {
+            host_id: ownerId,
+            booking_amount: gross,
+            extras_amount: 0,
+            gross_amount: gross,
+            commission_rate: rate,
+            commission_amount: commission,
+            payout_amount: payoutAmount,
+            currency: "GBP",
+          };
+
+          if (!existing) {
+            const { data, error } = await supabase
+              .from("host_payouts")
+              .insert({
+                booking_id: booking.id,
+                ...payoutValues,
+                scheduled_for: payoutDueDate(booking.check_in),
+                status: "scheduled",
+              })
+              .select("*")
+              .single();
+
+            if (error) throw error;
+            if (data) {
+              loadedPayouts.push(data);
+              payoutByBooking.set(booking.id, data);
+            }
+          } else if (
+            existing.status !== "paid" &&
+            existing.status !== "cancelled"
+          ) {
+            const { data, error } = await supabase
+              .from("host_payouts")
+              .update(payoutValues)
+              .eq("id", existing.id)
+              .neq("status", "paid")
+              .select("*")
+              .single();
+
+            if (error) throw error;
+            if (data) payoutByBooking.set(booking.id, data);
           }
         }
 
@@ -213,94 +308,99 @@ export default function Finance() {
           setBookings(loadedBookings);
           setProperties(loadedProperties);
           setProfiles(loadedProfiles);
-          setExtras(loadedExtras);
+          setSubscriptions(loadedSubscriptions);
+          setPayments(loadedPayments);
+          setPayouts(loadedPayouts);
+          setBankDetails(loadedBankDetails);
         }
       } catch (err: any) {
         console.error("Finance loading error:", err);
-
-        if (!cancelled) {
-          setError(
-            err?.message || "Something went wrong loading the finance accounts."
-          );
-        }
+        if (!cancelled) setError(err?.message || "Unable to load Finance.");
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
 
-    loadFinanceData();
-
+    load();
     return () => {
       cancelled = true;
     };
   }, [selectedMonth, refreshKey]);
 
-  const propertyMap = useMemo(() => {
-    const map = new Map<string, Property>();
-
-    properties.forEach((property) => {
-      map.set(property.id, property);
-    });
-
+  const propertyMap = useMemo(
+    () => new Map(properties.map((p) => [p.id, p])),
+    [properties]
+  );
+  const profileMap = useMemo(
+    () => new Map(profiles.map((p) => [p.id, p])),
+    [profiles]
+  );
+  const bankMap = useMemo(
+    () => new Map(bankDetails.map((b) => [b.host_id, b])),
+    [bankDetails]
+  );
+  const subscriptionMap = useMemo(() => {
+    const map = new Map<string, Row>();
+    subscriptions
+      .slice()
+      .sort((a, b) => {
+        const aDate = new Date(
+          a.started_at || a.current_period_start || a.created_at || 0
+        ).getTime();
+        const bDate = new Date(
+          b.started_at || b.current_period_start || b.created_at || 0
+        ).getTime();
+        return aDate - bDate;
+      })
+      .forEach((s) => map.set(s.user_id, s));
     return map;
-  }, [properties]);
+  }, [subscriptions]);
 
-  const profileMap = useMemo(() => {
-    const map = new Map<string, Profile>();
-
-    profiles.forEach((profile) => {
-      map.set(profile.id, profile);
+  const paymentsByBooking = useMemo(() => {
+    const map = new Map<string, Row[]>();
+    payments.forEach((p) => {
+      if (!map.has(p.booking_id)) map.set(p.booking_id, []);
+      map.get(p.booking_id)!.push(p);
     });
-
     return map;
-  }, [profiles]);
+  }, [payments]);
 
-  const extrasByBooking = useMemo(() => {
-    const map = new Map<string, Extra[]>();
-
-    extras.forEach((extra) => {
-      const bookingId = extra.booking_id;
-
-      if (!map.has(bookingId)) {
-        map.set(bookingId, []);
-      }
-
-      map.get(bookingId)!.push(extra);
-    });
-
-    return map;
-  }, [extras]);
+  const payoutMap = useMemo(
+    () => new Map(payouts.map((p) => [p.booking_id, p])),
+    [payouts]
+  );
 
   const ownerAccounts = useMemo(() => {
     const map = new Map<string, any>();
 
     bookings.forEach((booking) => {
       const ownerId = booking.owner_id;
-
       if (!ownerId) return;
 
-      const property = propertyMap.get(booking.property_id);
-      const bookingExtras = extrasByBooking.get(booking.id) || [];
-
       if (!map.has(ownerId)) {
+        const subscription = subscriptionMap.get(ownerId);
         map.set(ownerId, {
           ownerId,
-          ownerName: getOwnerName(profileMap.get(ownerId), ownerId),
+          name: ownerName(profileMap.get(ownerId), ownerId),
+          plan: subscription?.plan_id || "host_free",
+          rate: planCommission(subscription?.plan_id),
           bookings: [],
-          bookingTotal: 0,
-          extrasTotal: 0,
+          gross: 0,
+          commission: 0,
+          payout: 0,
+          paid: 0,
+          outstanding: 0,
         });
       }
 
       const owner = map.get(ownerId);
-
-      const bookingTotal = Number(booking.total_price || 0);
-
-      const bookingExtrasTotal = bookingExtras.reduce(
-        (sum: number, extra: Extra) =>
-          sum + Number(extra.line_total || 0),
+      const successfulPayments = paymentsByBooking.get(booking.id) || [];
+      const gross = successfulPayments.reduce(
+        (sum, payment) => sum + Number(payment.amount || 0),
         0
       );
+      const payout = payoutMap.get(booking.id);
+      const property = propertyMap.get(booking.property_id);
 
       owner.bookings.push({
         ...booking,
@@ -308,477 +408,542 @@ export default function Finance() {
           property?.title ||
           property?.name ||
           `Property (${booking.property_id || "unknown"})`,
-        bookingExtras,
-        bookingExtrasTotal,
+        successfulPayments,
+        gross,
+        payout,
       });
 
-      owner.bookingTotal += bookingTotal;
-      owner.extrasTotal += bookingExtrasTotal;
+      owner.gross += gross;
+      if (payout) {
+        owner.commission += Number(payout.commission_amount || 0);
+        owner.payout += Number(payout.payout_amount || 0);
+        if (payout.status === "paid") {
+          owner.paid += Number(payout.payout_amount || 0);
+        } else if (
+          payout.status === "scheduled" ||
+          payout.status === "on_hold"
+        ) {
+          owner.outstanding += Number(payout.payout_amount || 0);
+        }
+      }
     });
 
     return Array.from(map.values()).sort((a, b) =>
-      a.ownerName.localeCompare(b.ownerName)
+      a.name.localeCompare(b.name)
     );
-  }, [bookings, propertyMap, profileMap, extrasByBooking]);
+  }, [
+    bookings,
+    paymentsByBooking,
+    payoutMap,
+    propertyMap,
+    profileMap,
+    subscriptionMap,
+  ]);
 
-  const totalBookingValue = bookings.reduce(
-    (sum, booking) => sum + Number(booking.total_price || 0),
+  const selectedMonthName = new Date(`${selectedMonth}-01T12:00:00`).toLocaleDateString(
+    "en-GB",
+    { month: "long", year: "numeric" }
+  );
+
+  const totalGross = ownerAccounts.reduce((sum, owner) => sum + owner.gross, 0);
+  const totalCommission = ownerAccounts.reduce(
+    (sum, owner) => sum + owner.commission,
+    0
+  );
+  const totalPayouts = ownerAccounts.reduce(
+    (sum, owner) => sum + owner.payout,
+    0
+  );
+  const totalPaid = ownerAccounts.reduce((sum, owner) => sum + owner.paid, 0);
+  const totalOutstanding = ownerAccounts.reduce(
+    (sum, owner) => sum + owner.outstanding,
     0
   );
 
-  const totalExtrasValue = extras.reduce(
-    (sum, extra) => sum + Number(extra.line_total || 0),
-    0
-  );
+  async function updatePayout(
+    payout: Row,
+    values: Record<string, any>,
+    successMessage: string
+  ) {
+    setSaving(payout.id);
+    setError("");
+    setNotice("");
 
-  const selectedMonthName = new Date(
-    `${selectedMonth}-01T12:00:00`
-  ).toLocaleDateString("en-GB", {
-    month: "long",
-    year: "numeric",
-  });
+    try {
+      const { data, error } = await supabase
+        .from("host_payouts")
+        .update(values)
+        .eq("id", payout.id)
+        .select("*")
+        .single();
 
-  // Payout is on the 1st of the following month.
-  const payoutDate = formatDate(getPayoutDate(selectedMonth));
+      if (error) throw error;
 
-  const cardStyle: React.CSSProperties = {
-    background: "#ffffff",
+      setPayouts((previous) =>
+        previous.map((item) => (item.id === payout.id ? data : item))
+      );
+      setNotice(successMessage);
+    } catch (err: any) {
+      setError(err?.message || "Could not update this payout.");
+    } finally {
+      setSaving("");
+    }
+  }
+
+  async function changeDueDate(payout: Row) {
+    const dueDate = dueDates[payout.id] || payout.scheduled_for;
+    if (!dueDate) {
+      setError("Please select a payout due date.");
+      return;
+    }
+    await updatePayout(
+      payout,
+      { scheduled_for: dueDate },
+      "Payout due date updated."
+    );
+  }
+
+  async function toggleHold(payout: Row) {
+    const nextStatus = payout.status === "on_hold" ? "scheduled" : "on_hold";
+    await updatePayout(
+      payout,
+      { status: nextStatus },
+      nextStatus === "on_hold" ? "Payout placed on hold." : "Payout hold removed."
+    );
+  }
+
+  async function markPaid(payout: Row) {
+    if (payout.status === "paid") return;
+    const reference = references[payout.id]?.trim();
+    if (!reference) {
+      setError("Enter the bank transfer reference before marking this payout as paid.");
+      return;
+    }
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError) {
+      setError(authError.message);
+      return;
+    }
+    if (!user) {
+      setError("Your session has expired. Please log in again.");
+      return;
+    }
+
+    await updatePayout(
+      payout,
+      {
+        status: "paid",
+        paid_at: new Date().toISOString(),
+        payment_reference: reference,
+        paid_by: user.id,
+      },
+      "Payout marked as paid."
+    );
+  }
+
+  async function cancelPayout(payout: Row) {
+    if (payout.status === "paid") {
+      setError("A paid payout cannot be cancelled here.");
+      return;
+    }
+    if (!window.confirm("Cancel this owner payout?")) return;
+    await updatePayout(payout, { status: "cancelled" }, "Payout cancelled.");
+  }
+
+  async function saveNotes(payout: Row) {
+    await updatePayout(
+      payout,
+      { admin_notes: notes[payout.id] ?? payout.admin_notes ?? "" },
+      "Admin notes saved."
+    );
+  }
+
+  async function uploadInvoice(payout: Row, file?: File) {
+    if (!file) return;
+    setSaving(payout.id);
+    setError("");
+    setNotice("");
+
+    try {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const path = `${payout.host_id}/${payout.booking_id}/${Date.now()}-${safeName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("host-payout-documents")
+        .upload(path, file, { upsert: true });
+
+      if (uploadError) throw uploadError;
+
+      const { data, error } = await supabase
+        .from("host_payouts")
+        .update({ invoice_path: path })
+        .eq("id", payout.id)
+        .select("*")
+        .single();
+
+      if (error) throw error;
+
+      setPayouts((previous) =>
+        previous.map((item) => (item.id === payout.id ? data : item))
+      );
+      setNotice("Invoice uploaded successfully.");
+    } catch (err: any) {
+      setError(err?.message || "Invoice upload failed.");
+    } finally {
+      setSaving("");
+    }
+  }
+
+  async function viewInvoice(path: string) {
+    try {
+      const { data, error } = await supabase.storage
+        .from("host-payout-documents")
+        .createSignedUrl(path, 60);
+      if (error) throw error;
+      if (!data?.signedUrl) throw new Error("Could not create invoice link.");
+      window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+    } catch (err: any) {
+      setError(err?.message || "Could not open the invoice.");
+    }
+  }
+
+  const card: React.CSSProperties = {
+    background: "#fff",
     border: "1px solid #e5e7eb",
-    borderRadius: "12px",
-    padding: "20px",
+    borderRadius: 12,
+    padding: 20,
   };
 
-  const buttonStyle = (selected: boolean): React.CSSProperties => ({
-    padding: "12px 20px",
-    borderRadius: "8px",
-    border: "none",
-    background: selected ? "#1f2937" : "#e5e7eb",
-    color: selected ? "#ffffff" : "#1f2937",
+  const button = (primary = false): React.CSSProperties => ({
+    padding: "9px 13px",
+    borderRadius: 7,
+    border: "1px solid #d1d5db",
+    background: primary ? "#176b50" : "#fff",
+    color: primary ? "#fff" : "#26352d",
     cursor: "pointer",
     fontWeight: 600,
   });
 
   return (
-    <div
-      style={{
-        maxWidth: "1400px",
-        margin: "0 auto",
-        padding: "24px",
-        color: "#1f2937",
-      }}
-    >
-      <h1 style={{ fontSize: "30px", fontWeight: "bold" }}>
-        Finance & Monthly Accounts
-      </h1>
-
+    <div style={{ maxWidth: 1450, margin: "0 auto", padding: 24, color: "#1f2937" }}>
+      <h1 style={{ fontSize: 30, marginBottom: 6 }}>Finance & Monthly Accounts</h1>
       <p style={{ color: "#6b7280" }}>
-        Manage Static Holidays income, owner accounts and monthly payments.
+        Manage business income, owner commission and monthly payouts.
       </p>
 
-      {/* Month selector */}
-      <div
-        style={{
-          marginTop: "24px",
-          marginBottom: "24px",
-          padding: "20px",
-          background: "#f9fafb",
-          borderRadius: "12px",
-          border: "1px solid #e5e7eb",
-        }}
-      >
-        <label
-          htmlFor="finance-month"
-          style={{
-            display: "block",
-            fontWeight: 600,
-            marginBottom: "8px",
-          }}
-        >
-          Select account month
+      <div style={{ ...card, marginTop: 22, marginBottom: 20 }}>
+        <label htmlFor="finance-month" style={{ display: "block", fontWeight: 600, marginBottom: 8 }}>
+          Select holiday check-in month
         </label>
-
         <input
           id="finance-month"
           type="month"
           value={selectedMonth}
           onChange={(event) => setSelectedMonth(event.target.value)}
-          style={{
-            padding: "12px",
-            borderRadius: "8px",
-            border: "1px solid #d1d5db",
-            fontSize: "16px",
-          }}
+          style={{ padding: 10, border: "1px solid #d1d5db", borderRadius: 7 }}
         />
-
-        <p style={{ marginTop: "12px", marginBottom: 0 }}>
-          <strong>{selectedMonthName}</strong> accounts are based on bookings
-          with a check-in date in this month. Owners are paid the following
-          month. Payment due date:
-          <strong> {payoutDate}</strong>.
+        <p style={{ color: "#6b7280", marginBottom: 0 }}>
+          Showing bookings checking in during <strong>{selectedMonthName}</strong>.
+          Their default payout date is the first day of the following month.
         </p>
       </div>
 
-      {/* Tabs */}
-      <div
-        style={{
-          display: "flex",
-          gap: "12px",
-          flexWrap: "wrap",
-          marginBottom: "24px",
-        }}
-      >
-        <button
-          onClick={() => setActiveTab("income")}
-          style={buttonStyle(activeTab === "income")}
-        >
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 20 }}>
+        <button style={button(tab === "income")} onClick={() => setTab("income")}>
           Business Income
         </button>
-
-        <button
-          onClick={() => setActiveTab("owners")}
-          style={buttonStyle(activeTab === "owners")}
-        >
-          Owner Accounts
+        <button style={button(tab === "owners")} onClick={() => setTab("owners")}>
+          Owner Accounts & Payouts
         </button>
-
         <button
+          style={{ ...button(), marginLeft: "auto" }}
           onClick={() => setRefreshKey((key) => key + 1)}
-          style={{
-            ...buttonStyle(false),
-            marginLeft: "auto",
-          }}
         >
           ↻ Refresh
         </button>
       </div>
 
-      {/* Error message */}
       {error && (
-        <div
-          style={{
-            padding: "16px",
-            marginBottom: "20px",
-            background: "#fef2f2",
-            border: "1px solid #fecaca",
-            color: "#991b1b",
-            borderRadius: "10px",
-          }}
-        >
+        <div style={{ padding: 14, marginBottom: 16, borderRadius: 8, background: "#fceeee", color: "#a12d2d" }}>
           {error}
         </div>
       )}
-
-      {/* Loading */}
-      {loading && (
-        <div style={cardStyle}>
-          <p>Loading monthly accounts...</p>
+      {notice && (
+        <div style={{ padding: 14, marginBottom: 16, borderRadius: 8, background: "#eaf5ef", color: "#176b50" }}>
+          {notice}
         </div>
       )}
 
-      {/* Business income */}
-      {!loading && !accessDenied && activeTab === "income" && (
-        <div style={cardStyle}>
-          <h2>Static Holidays Business Income</h2>
-
+      {loading ? (
+        <div style={card}>Loading finance records...</div>
+      ) : tab === "income" ? (
+        <div style={card}>
+          <h2 style={{ marginTop: 0 }}>Static Holidays Business Income</h2>
           <p>
-            Business income for {selectedMonthName}. These figures will be
-            connected to actual payment and accounting records.
+            This tab is not yet connected to a complete business-income ledger.
+            Owner commission below is calculated from successful holiday payments.
           </p>
-
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-              gap: "16px",
-              marginTop: "20px",
-            }}
-          >
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 14 }}>
+            <div style={card}>
+              <span>Booking commission</span>
+              <h2>{money(totalCommission)}</h2>
+            </div>
+            <div style={card}>
+              <span>Successful holiday payments</span>
+              <h2>{money(totalGross)}</h2>
+            </div>
+            <div style={card}>
+              <span>Owner payouts</span>
+              <h2>{money(totalPayouts)}</h2>
+            </div>
+          </div>
+          <p style={{ color: "#6b7280" }}>
+            The separate £10 platform fee, subscriptions, refunds and Stripe processing expenses
+            are not included in these figures. A complete business income report needs those
+            separate accounting records.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 14, marginBottom: 20 }}>
             {[
-              ["Commission", "Booking commission earned"],
-              ["Booking Fees", "Platform booking fees"],
-              ["Subscriptions", "Owner subscription income"],
-              ["Other Income", "Other business revenue"],
-              ["Refunds & Adjustments", "Refunds and adjustments"],
-              ["Processing Fees", "Payment provider fees"],
-            ].map(([title, description]) => (
-              <div
-                key={title}
-                style={{
-                  background: "#f9fafb",
-                  padding: "20px",
-                  borderRadius: "10px",
-                  border: "1px solid #e5e7eb",
-                }}
-              >
-                <h3 style={{ marginTop: 0 }}>{title}</h3>
-                <p style={{ color: "#6b7280" }}>{description}</p>
-                <strong>Awaiting accounting connection</strong>
+              ["Bookings", bookings.length.toString()],
+              ["Successful holiday payments", money(totalGross)],
+              ["Commission earned", money(totalCommission)],
+              ["Owner payouts", money(totalPayouts)],
+              ["Already paid", money(totalPaid)],
+              ["Outstanding", money(totalOutstanding)],
+            ].map(([label, value]) => (
+              <div key={label} style={card}>
+                <div style={{ color: "#6b7280" }}>{label}</div>
+                <h2 style={{ marginBottom: 0 }}>{value}</h2>
               </div>
             ))}
           </div>
 
-          <p style={{ marginTop: "24px", color: "#6b7280" }}>
-            Business income must be based on actual received payments, fees,
-            refunds and financial records, not just booking totals.
-          </p>
-        </div>
-      )}
-
-      {/* Owner Accounts */}
-      {!loading && !accessDenied && activeTab === "owners" && (
-        <div>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-              gap: "16px",
-              marginBottom: "24px",
-            }}
-          >
-            <div style={cardStyle}>
-              <p style={{ color: "#6b7280", marginTop: 0 }}>
-                Bookings in {selectedMonthName}
-              </p>
-              <h2 style={{ marginBottom: 0 }}>{bookings.length}</h2>
-            </div>
-
-            <div style={cardStyle}>
-              <p style={{ color: "#6b7280", marginTop: 0 }}>
-                Owners with bookings
-              </p>
-              <h2 style={{ marginBottom: 0 }}>{ownerAccounts.length}</h2>
-            </div>
-
-            <div style={cardStyle}>
-              <p style={{ color: "#6b7280", marginTop: 0 }}>
-                Booking totals
-              </p>
-              <h2 style={{ marginBottom: 0 }}>
-                {formatCurrency(totalBookingValue)}
-              </h2>
-            </div>
-
-            <div style={cardStyle}>
-              <p style={{ color: "#6b7280", marginTop: 0 }}>
-                Extras recorded
-              </p>
-              <h2 style={{ marginBottom: 0 }}>
-                {formatCurrency(totalExtrasValue)}
-              </h2>
-            </div>
-          </div>
-
-          <div style={cardStyle}>
-            <h2>Owner Accounts & Payouts</h2>
-
-            <p>
-              Owners with bookings checking in during {selectedMonthName}.
-              Review each owner and their booking breakdown below.
+          <div style={card}>
+            <h2 style={{ marginTop: 0 }}>Owner Accounts & Payouts</h2>
+            <p style={{ color: "#6b7280" }}>
+              Payouts are calculated from successful holiday payments only. Extras are already
+              included in those payment amounts and are not added again. The separate £10
+              platform fee is excluded.
             </p>
 
-            <div
-              style={{
-                padding: "14px",
-                background: "#fffbeb",
-                border: "1px solid #fde68a",
-                borderRadius: "8px",
-                marginBottom: "20px",
-              }}
-            >
-              <strong>Owner payment due: {payoutDate}</strong>
-              <p style={{ marginBottom: 0 }}>
-                Bookings for {selectedMonthName} are paid in the following
-                month. Early bookings and last-minute bookings are both
-                included in the month the holiday check-in takes place.
-              </p>
+            <div style={{ padding: 13, background: "#f3f8f5", borderRadius: 8, marginBottom: 18 }}>
+              **Commission rates:** Host Free 12% · Super Host 6% · Elite Host 3%.
+              The latest active or trialling membership is applied to the owner's bookings.
             </div>
 
-            {bookings.length === 0 ? (
-              <div
-                style={{
-                  padding: "24px",
-                  background: "#f9fafb",
-                  borderRadius: "10px",
-                  textAlign: "center",
-                }}
-              >
-                <h3>No bookings found</h3>
-                <p>
-                  There are no bookings with check-in dates in{" "}
-                  {selectedMonthName}.
-                </p>
-              </div>
+            {ownerAccounts.length === 0 ? (
+              <p>No bookings with check-in dates in {selectedMonthName}.</p>
             ) : (
-              ownerAccounts.map((owner) => (
-                <div
-                  key={owner.ownerId}
-                  style={{
-                    marginTop: "24px",
-                    padding: "20px",
-                    border: "1px solid #e5e7eb",
-                    borderRadius: "12px",
-                    background: "#ffffff",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      flexWrap: "wrap",
-                      gap: "12px",
-                    }}
-                  >
-                    <div>
-                      <h3 style={{ marginTop: 0 }}>{owner.ownerName}</h3>
+              ownerAccounts.map((owner) => {
+                const bank = bankMap.get(owner.ownerId);
+                const expanded = expandedOwners.includes(owner.ownerId);
 
-                      <p style={{ color: "#6b7280" }}>
-                        {owner.bookings.length} booking
-                        {owner.bookings.length === 1 ? "" : "s"} in{" "}
-                        {selectedMonthName}
-                      </p>
-                    </div>
-
-                    <div>
-                      <strong>Booking totals: </strong>
-                      {formatCurrency(owner.bookingTotal)}
-                    </div>
-                  </div>
-
-                  {owner.bookings.map((booking: Booking) => (
-                    <div
-                      key={booking.id}
-                      style={{
-                        marginTop: "16px",
-                        padding: "16px",
-                        background: "#f9fafb",
-                        borderRadius: "10px",
-                        border: "1px solid #e5e7eb",
-                      }}
-                    >
-                      <h4 style={{ marginTop: 0 }}>
-                        {booking.propertyTitle}
-                      </h4>
-
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns:
-                            "repeat(auto-fit, minmax(180px, 1fr))",
-                          gap: "12px",
-                        }}
-                      >
-                        <div>
-                          <strong>Booking ID</strong>
-                          <p style={{ marginBottom: 0, wordBreak: "break-all" }}>
-                            {booking.id}
-                          </p>
-                        </div>
-
-                        <div>
-                          <strong>Check-in</strong>
-                          <p style={{ marginBottom: 0 }}>
-                            {formatDate(booking.check_in)}
-                          </p>
-                        </div>
-
-                        <div>
-                          <strong>Check-out</strong>
-                          <p style={{ marginBottom: 0 }}>
-                            {formatDate(booking.check_out)}
-                          </p>
-                        </div>
-
-                        <div>
-                          <strong>Booking total</strong>
-                          <p style={{ marginBottom: 0 }}>
-                            {formatCurrency(booking.total_price)}
-                          </p>
-                        </div>
-
-                        <div>
-                          <strong>Booking status</strong>
-                          <p style={{ marginBottom: 0 }}>
-                            {booking.booking_status ||
-                              booking.status ||
-                              "Not recorded"}
-                          </p>
-                        </div>
-
-                        <div>
-                          <strong>Payment status</strong>
-                          <p style={{ marginBottom: 0 }}>
-                            {booking.payment_status || "Not recorded"}
-                          </p>
+                return (
+                  <section key={owner.ownerId} style={{ border: "1px solid #e5e7eb", borderRadius: 10, padding: 18, marginTop: 16 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+                      <div>
+                        <h3 style={{ margin: "0 0 5px" }}>{owner.name}</h3>
+                        <div style={{ color: "#6b7280", fontSize: 13 }}>
+                          Plan: {String(owner.plan).replace(/_/g, " ")} · Commission: {(owner.rate * 100).toFixed(0)}%
+                          {" · "}{owner.bookings.length} booking(s)
                         </div>
                       </div>
-
-                      {booking.bookingExtras.length > 0 && (
-                        <div style={{ marginTop: "16px" }}>
-                          <strong>Guest extras</strong>
-
-                          {booking.bookingExtras.map(
-                            (extra: Extra, index: number) => (
-                              <div
-                                key={extra.id || index}
-                                style={{
-                                  display: "flex",
-                                  justifyContent: "space-between",
-                                  gap: "12px",
-                                  flexWrap: "wrap",
-                                  padding: "8px 0",
-                                  borderBottom: "1px solid #e5e7eb",
-                                }}
-                              >
-                                <span>
-                                  {extra.extra_name || "Extra"}
-                                  {Number(extra.quantity || 1) > 1
-                                    ? ` × ${extra.quantity}`
-                                    : ""}
-                                </span>
-
-                                <span>
-                                  {formatCurrency(extra.line_total)}
-                                </span>
-                              </div>
-                            )
-                          )}
-
-                          <p style={{ marginBottom: 0 }}>
-                            <strong>Extras total: </strong>
-                            {formatCurrency(booking.bookingExtrasTotal)}
-                          </p>
+                      <div style={{ textAlign: "right" }}>
+                        <strong style={{ fontSize: 20 }}>{money(owner.payout)}</strong>
+                        <div style={{ color: "#6b7280", fontSize: 13 }}>
+                          {money(owner.paid)} paid · {money(owner.outstanding)} outstanding
                         </div>
-                      )}
+                      </div>
                     </div>
-                  ))}
 
-                  <div
-                    style={{
-                      marginTop: "20px",
-                      padding: "16px",
-                      background: "#ecfdf5",
-                      borderRadius: "10px",
-                    }}
-                  >
-                    <strong>Owner's booking total: </strong>
-                    {formatCurrency(owner.bookingTotal)}
-                    <p
-                      style={{
-                        marginBottom: 0,
-                        marginTop: "8px",
-                        color: "#6b7280",
-                      }}
+                    {bank ? (
+                      <div style={{ background: "#f9fafb", borderRadius: 8, padding: 12, marginTop: 14 }}>
+                        <strong>Bank details</strong>
+                        <p style={{ margin: "6px 0 0" }}>
+                          {bank.account_holder_name} · {bank.bank_name || "Bank not specified"}
+                        </p>
+                        <p style={{ margin: "4px 0 0" }}>
+                          Sort code: {bank.sort_code} · Account: {bank.account_number}
+                        </p>
+                      </div>
+                    ) : (
+                      <p style={{ color: "#a12d2d", marginTop: 12 }}>No bank details recorded for this owner.</p>
+                    )}
+
+                    <button
+                      type="button"
+                      style={{ ...button(), marginTop: 14 }}
+                      onClick={() =>
+                        setExpandedOwners((previous) =>
+                          expanded
+                            ? previous.filter((id) => id !== owner.ownerId)
+                            : [...previous, owner.ownerId]
+                        )
+                      }
                     >
-                      Commission deductions, adjustments and actual payout
-                      balances will be calculated when the owner accounting
-                      records are connected.
-                    </p>
-                  </div>
-                </div>
-              ))
+                      {expanded ? "Hide bookings" : "View bookings and manage payouts"}
+                    </button>
+
+                    {expanded && owner.bookings.map((booking: Row) => {
+                      const payout = booking.payout;
+                      const paymentsForBooking = booking.successfulPayments;
+
+                      return (
+                        <div key={booking.id} style={{ background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 9, padding: 16, marginTop: 14 }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                            <div>
+                              <h4 style={{ margin: "0 0 5px" }}>{booking.propertyTitle}</h4>
+                              <div style={{ color: "#6b7280", fontSize: 13 }}>
+                                Booking {booking.id}
+                              </div>
+                            </div>
+                            {payout ? (
+                              <span style={{ ...statusStyle(payout.status), padding: "5px 10px", borderRadius: 20, fontWeight: 700, fontSize: 12, height: "fit-content" }}>
+                                {statusText(payout.status)}
+                              </span>
+                            ) : (
+                              <span style={{ color: "#946200" }}>No successful payment / payout record</span>
+                            )}
+                          </div>
+
+                          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginTop: 14 }}>
+                            <div><strong>Check-in</strong><p>{date(booking.check_in)}</p></div>
+                            <div><strong>Check-out</strong><p>{date(booking.check_out)}</p></div>
+                            <div><strong>Successful payments</strong><p>{money(booking.gross)}</p></div>
+                            <div><strong>Booking status</strong><p>{booking.booking_status || booking.status || "—"}</p></div>
+                            <div><strong>Guest</strong><p>{booking.guest_name || booking.full_name || booking.customer_name || "—"}</p></div>
+                          </div>
+
+                          <div style={{ marginTop: 10 }}>
+                            <strong>Successful holiday payments</strong>
+                            {paymentsForBooking.length === 0 ? (
+                              <p>No successful holiday payments recorded.</p>
+                            ) : paymentsForBooking.map((payment: Row) => (
+                              <div key={payment.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 0", borderBottom: "1px solid #e5e7eb" }}>
+                                <span>
+                                  {payment.payment_type || "Holiday payment"} · {date(payment.paid_at || payment.created_at)}
+                                </span>
+                                <strong>{money(payment.amount)}</strong>
+                              </div>
+                            ))}
+                          </div>
+
+                          {payout && (
+                            <>
+                              <div style={{ background: "#fff", borderRadius: 8, padding: 13, marginTop: 14 }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", padding: "5px 0" }}>
+                                  <span>Successful holiday payments</span><strong>{money(payout.gross_amount)}</strong>
+                                </div>
+                                <div style={{ display: "flex", justifyContent: "space-between", padding: "5px 0" }}>
+                                  <span>Commission ({(Number(payout.commission_rate) * 100).toFixed(0)}%)</span>
+                                  <strong>−{money(payout.commission_amount)}</strong>
+                                </div>
+                                <div style={{ display: "flex", justifyContent: "space-between", padding: "9px 0", borderTop: "1px solid #e5e7eb", fontSize: 17 }}>
+                                  <strong>Owner payout</strong><strong>{money(payout.payout_amount)}</strong>
+                                </div>
+                              </div>
+
+                              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, marginTop: 16 }}>
+                                <label>
+                                  <strong>Payment due date</strong>
+                                  <input
+                                    type="date"
+                                    value={dueDates[payout.id] ?? payout.scheduled_for ?? ""}
+                                    onChange={(event) => setDueDates((previous) => ({ ...previous, [payout.id]: event.target.value }))}
+                                    disabled={payout.status === "paid"}
+                                    style={{ display: "block", width: "100%", padding: 9, marginTop: 5, boxSizing: "border-box" }}
+                                  />
+                                  <button style={{ ...button(), marginTop: 7 }} disabled={saving === payout.id || payout.status === "paid"} onClick={() => changeDueDate(payout)}>
+                                    Save due date
+                                  </button>
+                                </label>
+
+                                <label>
+                                  <strong>Bank transfer reference</strong>
+                                  <input
+                                    value={references[payout.id] ?? payout.payment_reference ?? ""}
+                                    onChange={(event) => setReferences((previous) => ({ ...previous, [payout.id]: event.target.value }))}
+                                    placeholder="Enter transfer reference"
+                                    disabled={payout.status === "paid"}
+                                    style={{ display: "block", width: "100%", padding: 9, marginTop: 5, boxSizing: "border-box" }}
+                                  />
+                                  <button style={{ ...button(true), marginTop: 7 }} disabled={saving === payout.id || payout.status === "paid"} onClick={() => markPaid(payout)}>
+                                    Mark as paid
+                                  </button>
+                                </label>
+                              </div>
+
+                              <div style={{ marginTop: 14 }}>
+                                <strong>Admin notes</strong>
+                                <textarea
+                                  value={notes[payout.id] ?? payout.admin_notes ?? ""}
+                                  onChange={(event) => setNotes((previous) => ({ ...previous, [payout.id]: event.target.value }))}
+                                  rows={2}
+                                  style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 9, marginTop: 5 }}
+                                />
+                                <button style={{ ...button(), marginTop: 7 }} disabled={saving === payout.id} onClick={() => saveNotes(payout)}>
+                                  Save notes
+                                </button>
+                              </div>
+
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
+                                <button
+                                  style={button()}
+                                  disabled={saving === payout.id || payout.status === "paid" || payout.status === "cancelled"}
+                                  onClick={() => toggleHold(payout)}
+                                >
+                                  {payout.status === "on_hold" ? "Remove hold" : "Place on hold"}
+                                </button>
+                                <button
+                                  style={button()}
+                                  disabled={saving === payout.id || payout.status === "paid" || payout.status === "cancelled"}
+                                  onClick={() => cancelPayout(payout)}
+                                >
+                                  Cancel payout
+                                </button>
+                                <label style={{ ...button(), display: "inline-flex", alignItems: "center", gap: 7 }}>
+                                  Upload invoice
+                                  <input
+                                    type="file"
+                                    accept=".pdf,.png,.jpg,.jpeg"
+                                    disabled={saving === payout.id}
+                                    onChange={(event) => {
+                                      const file = event.target.files?.[0];
+                                      if (file) uploadInvoice(payout, file);
+                                      event.currentTarget.value = "";
+                                    }}
+                                    style={{ maxWidth: 150 }}
+                                  />
+                                </label>
+                                {payout.invoice_path && (
+                                  <button style={button()} onClick={() => viewInvoice(payout.invoice_path)}>
+                                    View uploaded invoice
+                                  </button>
+                                )}
+                              </div>
+
+                              <p style={{ color: "#6b7280", fontSize: 13, marginBottom: 0 }}>
+                                Due: {date(payout.scheduled_for)} · Paid: {date(payout.paid_at)} · Reference: {payout.payment_reference || "—"}
+                              </p>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </section>
+                );
+              })
             )}
           </div>
-        </div>
+        </>
       )}
     </div>
   );
