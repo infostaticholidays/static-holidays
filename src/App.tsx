@@ -47,6 +47,7 @@ import Finance from "./pages/Finance";
 import CookieConsent from "./components/CookieConsent";
 import PropertyExtras from "./pages/PropertyExtras";
 import HostSubscriptions from "./HostSubscriptions";
+import HostPayments from "./pages/HostPayments";
 
 function NotFound() {
   return (
@@ -131,6 +132,11 @@ export default function App() {
             path="/booking/:id"
             element={<BookingDetail />}
           />
+
+          <Route
+  path="/host-payments"
+  element={<HostPayments />}
+/>
           
 <Route
   path="/my-booking/:id"
