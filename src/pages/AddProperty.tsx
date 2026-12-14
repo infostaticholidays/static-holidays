@@ -241,6 +241,12 @@ export default function AddProperty() {
   const [fishingFacilities, setFishingFacilities] = useState<string[]>([]);
 
   const [photos, setPhotos] = useState<File[]>([]);
+  
+const [gasInstalled, setGasInstalled] = useState<boolean | null>(null);
+const [patApplicable, setPatApplicable] = useState<boolean | null>(null);
+const [documentFiles, setDocumentFiles] = useState<Record<string, File | null>>({});
+const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, string>>({});
+
   const [coverIndex, setCoverIndex] = useState(0);
 
   const [saving, setSaving] = useState(false);
