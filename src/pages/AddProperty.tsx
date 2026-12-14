@@ -1,6 +1,5 @@
 
-
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 
@@ -21,6 +20,7 @@ const propertyTypeOptions = [
 ];
 
 const featureOptions = [
+  "Dogs welcome",
   "Hot tub",
   "Parking",
   "EV charging",
@@ -29,11 +29,13 @@ const featureOptions = [
   "Garden",
   "Indoor swimming pool",
   "Outdoor swimming pool",
+  "Log burner",
   "Open fire / wood burner",
   "Games room",
   "Fishing onsite or nearby",
   "Tennis court",
   "BBQ",
+  "Cot and highchair",
   "Cot / highchair",
   "Wheelchair accessible",
   "Fire pit",
@@ -42,6 +44,7 @@ const featureOptions = [
   "Dishwasher",
   "Bedding and towels included",
   "Private outdoor space",
+  "Sea view",
 ];
 
 const holidayOptions = [
@@ -72,6 +75,10 @@ const equineOptions = [
   "Nearby livery yard",
 ];
 
+const fishingOptions = [
+  "Fishing onsite or nearby",
+];
+
 const inputStyle = {
   width: "100%",
   boxSizing: "border-box" as const,
@@ -98,7 +105,7 @@ function Section({
 }: {
   title: string;
   description?: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <section
@@ -188,9 +195,7 @@ export default function AddProperty() {
   const [location, setLocation] = useState("");
   const [holidayPark, setHolidayPark] = useState("");
 
-  const [propertyTypes, setPropertyTypes] = useState<string[]>([
-    "Cottage",
-  ]);
+  const [propertyTypes, setPropertyTypes] = useState<string[]>(["Cottage"]);
 
   const [bedrooms, setBedrooms] = useState(1);
   const [doubleBedrooms, setDoubleBedrooms] = useState(0);
@@ -217,6 +222,7 @@ export default function AddProperty() {
   const [poolType, setPoolType] = useState("none");
 
   const [equineFacilities, setEquineFacilities] = useState<string[]>([]);
+  const [fishingFacilities, setFishingFacilities] = useState<string[]>([]);
 
   const [photos, setPhotos] = useState<File[]>([]);
   const [coverIndex, setCoverIndex] = useState(0);
@@ -224,12 +230,16 @@ export default function AddProperty() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
+  const photoPreviews = useMemo(
+    () => photos.map((photo) => URL.createObjectURL(photo)),
+    [photos]
+  );
+
   useEffect(() => {
     return () => {
-      // Clean up the photo preview URLs.
-      // Preview URLs are generated in the photo display below.
+      photoPreviews.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, []);
+  }, [photoPreviews]);
 
   function handlePhotos(files: FileList | null) {
     if (!files) return;
@@ -240,9 +250,7 @@ export default function AddProperty() {
       if (!file.type.startsWith("image/")) return false;
 
       if (file.size > 10 * 1024 * 1024) {
-        setMessage(
-          `${file.name} is larger than 10 MB and was not added.`
-        );
+        setMessage(`${file.name} is larger than 10 MB and was not added.`);
         return false;
       }
 
@@ -264,8 +272,9 @@ export default function AddProperty() {
     setPhotos((current) => {
       const updated = current.filter((_, i) => i !== index);
 
-      if (index === coverIndex) setCoverIndex(0);
-      else if (index < coverIndex) {
+      if (index === coverIndex) {
+        setCoverIndex(0);
+      } else if (index < coverIndex) {
         setCoverIndex((value) => value - 1);
       }
 
@@ -276,14 +285,8 @@ export default function AddProperty() {
   async function submit() {
     setMessage("");
 
-    if (
-      !name.trim() ||
-      !location.trim() ||
-      !description.trim()
-    ) {
-      setMessage(
-        "Please enter a property name, location and description."
-      );
+    if (!name.trim() || !location.trim() || !description.trim()) {
+      setMessage("Please enter a property name, location and description.");
       return;
     }
 
@@ -292,14 +295,8 @@ export default function AddProperty() {
       return;
     }
 
-    if (
-      bedrooms < 1 ||
-      bathrooms < 1 ||
-      sleeps < 1
-    ) {
-      setMessage(
-        "Bedrooms, bathrooms and guest capacity must be at least 1."
-      );
+    if (bedrooms < 1 || bathrooms < 1 || sleeps < 1) {
+      setMessage("Bedrooms, bathrooms and guest capacity must be at least 1.");
       return;
     }
 
@@ -323,9 +320,7 @@ export default function AddProperty() {
 
       const number = Number(value);
 
-      return Number.isFinite(number) && number >= 0
-        ? number
-        : null;
+      return Number.isFinite(number) && number >= 0 ? number : null;
     }
 
     for (const [label, value] of [
@@ -337,9 +332,7 @@ export default function AddProperty() {
         value.trim() !== "" &&
         (!Number.isFinite(Number(value)) || Number(value) < 0)
       ) {
-        setMessage(
-          `${label} distance must be a valid number of miles.`
-        );
+        setMessage(`${label} distance must be a valid number of miles.`);
         return;
       }
     }
@@ -362,79 +355,66 @@ export default function AddProperty() {
 
       const poolSelected = poolType !== "none";
 
-      const poolDescription =
-        poolType === "none"
-          ? "No swimming pool"
-          : poolType === "private"
-          ? "Private swimming pool"
-          : poolType === "shared"
-          ? "Shared swimming pool"
-          : poolType === "indoor"
-          ? "Indoor swimming pool"
-          : "Outdoor swimming pool";
+      const { data: property, error: propertyError } = await supabase
+        .from("properties")
+        .insert({
+          owner_id: user.id,
+          title: name.trim(),
+          description: description.trim(),
 
-      const { data: property, error: propertyError } =
-        await supabase
-          .from("properties")
-          .insert({
-            owner_id: user.id,
-            title: name.trim(),
-            description: description.trim(),
-            
-            // Keep the original field populated for compatibility.
-            property_type: propertyTypes[0],
-            property_types: propertyTypes,
+          property_type: propertyTypes[0],
+          property_types: propertyTypes,
 
-            holiday_park: holidayPark.trim() || null,
-            location: location.trim(),
+          holiday_park: holidayPark.trim() || null,
+          location: location.trim(),
 
-            bedrooms,
-            double_bedrooms: doubleBedrooms,
-            single_bedrooms: singleBedrooms,
-            twin_bedrooms: twinBedrooms,
-            family_bedrooms: familyBedrooms,
+          bedrooms,
+          double_bedrooms: doubleBedrooms,
+          single_bedrooms: singleBedrooms,
+          twin_bedrooms: twinBedrooms,
+          family_bedrooms: familyBedrooms,
 
-            bathrooms,
-            separate_toilets: separateToilets,
-            sleeps,
+          bathrooms,
+          separate_toilets: separateToilets,
+          sleeps,
 
-            sea_distance_miles: optionalDistance(seaDistance),
-            pub_distance_miles: optionalDistance(pubDistance),
-            shop_distance_miles: optionalDistance(shopDistance),
-            sea_view: seaView,
+          sea_distance_miles: optionalDistance(seaDistance),
+          pub_distance_miles: optionalDistance(pubDistance),
+          shop_distance_miles: optionalDistance(shopDistance),
+          sea_view: seaView,
 
-            pet_friendly: holidayTypes.includes("Pet friendly"),
-            family_friendly: holidayTypes.includes("Family holidays"),
-            equine_friendly: holidayTypes.includes("Equine holidays"),
+          pet_friendly: holidayTypes.includes("Pet friendly"),
+          family_friendly: holidayTypes.includes("Family holidays"),
+          equine_friendly: holidayTypes.includes("Equine holidays"),
 
-            has_pool: poolSelected,
-            pool_type: poolType,
+          has_pool: poolSelected,
+          pool_type: poolType,
 
-            has_hot_tub: features.includes("Hot tub"),
-            has_log_burner: features.includes("Open fire / wood burner"),
-            has_garden:
-              features.includes("Garden") ||
-              features.includes("Enclosed garden"),
+          has_hot_tub: features.includes("Hot tub"),
+          has_log_burner:
+            features.includes("Log burner") ||
+            features.includes("Open fire / wood burner"),
+          has_garden:
+            features.includes("Garden") ||
+            features.includes("Enclosed garden"),
 
-            wifi: features.includes("Wi-Fi"),
-            parking: features.includes("Parking"),
-            wheelchair_friendly: features.includes(
-              "Wheelchair accessible"
-            ),
+          wifi: features.includes("Wi-Fi"),
+          parking: features.includes("Parking"),
+          wheelchair_friendly: features.includes("Wheelchair accessible"),
 
-            holiday_types: holidayTypes,
-            features,
-            equine_facilities: equineFacilities,
+          holiday_types: holidayTypes,
+          features,
+          equine_facilities: equineFacilities,
+          fishing_facilities: fishingFacilities,
 
-            booking_deposit_amount: depositAmount,
-            status: "draft",
-          })
-          .select()
-          .single();
+          booking_deposit_amount: depositAmount,
+          status: "draft",
+        })
+        .select()
+        .single();
 
       if (propertyError) throw propertyError;
 
-      // Upload selected photos to the property-images bucket.
       if (photos.length > 0) {
         const orderedPhotos = [...photos];
         const coverPhoto = orderedPhotos.splice(coverIndex, 1)[0];
@@ -448,10 +428,7 @@ export default function AddProperty() {
         for (let i = 0; i < uploadOrder.length; i++) {
           const file = uploadOrder[i];
 
-          const safeName = file.name.replace(
-            /[^a-zA-Z0-9._-]/g,
-            "_"
-          );
+          const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
 
           const path =
             `${user.id}/${property.id}/${Date.now()}-${i}-${safeName}`;
@@ -519,13 +496,7 @@ export default function AddProperty() {
     >
       <div style={{ maxWidth: 900, margin: "0 auto" }}>
         <div style={{ marginBottom: 28 }}>
-          <p
-            style={{
-              color: green,
-              fontWeight: 700,
-              marginBottom: 8,
-            }}
-          >
+          <p style={{ color: green, fontWeight: 700, marginBottom: 8 }}>
             STATIC HOLIDAYS · OWNER AREA
           </p>
 
@@ -594,9 +565,7 @@ export default function AddProperty() {
             </div>
 
             <div>
-              <label style={labelStyle}>
-                Non-refundable booking deposit (£)
-              </label>
+              <label style={labelStyle}>Non-refundable booking deposit (£)</label>
               <input
                 style={inputStyle}
                 type="number"
@@ -606,16 +575,9 @@ export default function AddProperty() {
                 value={bookingDeposit}
                 onChange={(e) => setBookingDeposit(e.target.value)}
               />
-              <p
-                style={{
-                  color: "#6b7280",
-                  fontSize: 12,
-                  marginTop: 6,
-                }}
-              >
-                Choose an amount between £1 and £100. This is the
-                part-payment guests pay when booking and is
-                non-refundable.
+              <p style={{ color: "#6b7280", fontSize: 12, marginTop: 6 }}>
+                Choose an amount between £1 and £100. This is the part-payment
+                guests pay when booking and is non-refundable.
               </p>
             </div>
           </div>
@@ -635,11 +597,7 @@ export default function AddProperty() {
           <div style={{ marginTop: 22 }}>
             <label style={labelStyle}>Property description *</label>
             <textarea
-              style={{
-                ...inputStyle,
-                minHeight: 140,
-                resize: "vertical",
-              }}
+              style={{ ...inputStyle, minHeight: 140, resize: "vertical" }}
               placeholder="Describe the accommodation, surrounding area, nearby attractions and what guests will love about staying here..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -659,46 +617,14 @@ export default function AddProperty() {
             }}
           >
             {[
-              {
-                label: "Total bedrooms",
-                value: bedrooms,
-                set: setBedrooms,
-              },
-              {
-                label: "Double bedrooms",
-                value: doubleBedrooms,
-                set: setDoubleBedrooms,
-              },
-              {
-                label: "Single bedrooms",
-                value: singleBedrooms,
-                set: setSingleBedrooms,
-              },
-              {
-                label: "Twin bedrooms",
-                value: twinBedrooms,
-                set: setTwinBedrooms,
-              },
-              {
-                label: "Family bedrooms",
-                value: familyBedrooms,
-                set: setFamilyBedrooms,
-              },
-              {
-                label: "Bathrooms",
-                value: bathrooms,
-                set: setBathrooms,
-              },
-              {
-                label: "Separate toilets",
-                value: separateToilets,
-                set: setSeparateToilets,
-              },
-              {
-                label: "Sleeps",
-                value: sleeps,
-                set: setSleeps,
-              },
+              { label: "Total bedrooms", value: bedrooms, set: setBedrooms },
+              { label: "Double bedrooms", value: doubleBedrooms, set: setDoubleBedrooms },
+              { label: "Single bedrooms", value: singleBedrooms, set: setSingleBedrooms },
+              { label: "Twin bedrooms", value: twinBedrooms, set: setTwinBedrooms },
+              { label: "Family bedrooms", value: familyBedrooms, set: setFamilyBedrooms },
+              { label: "Bathrooms", value: bathrooms, set: setBathrooms },
+              { label: "Separate toilets", value: separateToilets, set: setSeparateToilets },
+              { label: "Sleeps", value: sleeps, set: setSleeps },
             ].map((item) => (
               <div key={item.label}>
                 <label style={labelStyle}>{item.label} *</label>
@@ -752,15 +678,8 @@ export default function AddProperty() {
               <option value="outdoor">Outdoor swimming pool</option>
             </select>
 
-            <p
-              style={{
-                color: "#6b7280",
-                fontSize: 12,
-                marginTop: 6,
-              }}
-            >
-              Your selected pool type will be saved with your property
-              so it can be displayed to guests.
+            <p style={{ color: "#6b7280", fontSize: 12, marginTop: 6 }}>
+              Your selected pool type will be saved with your property.
             </p>
           </div>
         </Section>
@@ -798,21 +717,9 @@ export default function AddProperty() {
             }}
           >
             {[
-              {
-                label: "Distance to sea (miles)",
-                value: seaDistance,
-                set: setSeaDistance,
-              },
-              {
-                label: "Distance to nearest pub (miles)",
-                value: pubDistance,
-                set: setPubDistance,
-              },
-              {
-                label: "Distance to nearest shop (miles)",
-                value: shopDistance,
-                set: setShopDistance,
-              },
+              { label: "Distance to sea (miles)", value: seaDistance, set: setSeaDistance },
+              { label: "Distance to nearest pub (miles)", value: pubDistance, set: setPubDistance },
+              { label: "Distance to nearest shop (miles)", value: shopDistance, set: setShopDistance },
             ].map((item) => (
               <div key={item.label}>
                 <label style={labelStyle}>{item.label}</label>
@@ -842,7 +749,18 @@ export default function AddProperty() {
         </Section>
 
         <Section
-          title="7. Property photographs"
+          title="7. Fishing facilities"
+          description="Let guests know whether fishing is available at your property or nearby."
+        >
+          <CheckboxGrid
+            options={fishingOptions}
+            values={fishingFacilities}
+            setter={setFishingFacilities}
+          />
+        </Section>
+
+        <Section
+          title="8. Property photographs"
           description="Add up to 20 images. Images must be 10 MB or smaller each. Choose a cover photo to appear first."
         >
           <label
@@ -859,9 +777,7 @@ export default function AddProperty() {
             <span style={{ display: "block", fontSize: 30, marginBottom: 8 }}>
               📷
             </span>
-
             <strong>Choose property photos</strong>
-
             <span
               style={{
                 display: "block",
@@ -872,7 +788,6 @@ export default function AddProperty() {
             >
               Select multiple photos from your phone or computer
             </span>
-
             <input
               type="file"
               accept="image/*"
@@ -914,7 +829,7 @@ export default function AddProperty() {
                     }}
                   >
                     <img
-                      src={URL.createObjectURL(photo)}
+                      src={photoPreviews[index]}
                       alt={photo.name}
                       style={{
                         width: "100%",
@@ -924,12 +839,7 @@ export default function AddProperty() {
                       }}
                     />
 
-                    <p
-                      style={{
-                        fontSize: 12,
-                        overflowWrap: "anywhere",
-                      }}
-                    >
+                    <p style={{ fontSize: 12, overflowWrap: "anywhere" }}>
                       {photo.name}
                     </p>
 
@@ -973,11 +883,10 @@ export default function AddProperty() {
         </Section>
 
         <Section
-          title="8. Property location"
+          title="9. Property location"
           description="Enter the address or nearest town. Guests should only see the exact address if you choose to publish it."
         >
           <label style={labelStyle}>Address, town or postcode *</label>
-
           <input
             style={inputStyle}
             placeholder="e.g. Minehead, Somerset"
@@ -1029,8 +938,8 @@ export default function AddProperty() {
               lineHeight: 1.6,
             }}
           >
-            Your listing will be saved as a draft. Review the details
-            and photographs before making it visible to guests.
+            Your listing will be saved as a draft. Review the details and
+            photographs before making it visible to guests.
           </p>
 
           <button
@@ -1049,9 +958,7 @@ export default function AddProperty() {
               cursor: saving ? "wait" : "pointer",
             }}
           >
-            {saving
-              ? "Saving property and photos..."
-              : "Save Property & Continue"}
+            {saving ? "Saving property and photos..." : "Save Property & Continue"}
           </button>
         </div>
       </div>
