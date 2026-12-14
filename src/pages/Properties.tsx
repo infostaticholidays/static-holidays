@@ -170,7 +170,13 @@ export default function Properties() {
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState("");
-  const [guests, setGuests] = useState("Any");
+  const [adults, setAdults] = useState(1);
+  const [children, setChildren] = useState(0);
+  const [infants, setInfants] = useState(0);
+  const [showGuestPicker, setShowGuestPicker] = useState(false);
+
+  const totalGuests = adults + children;
+
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -179,12 +185,13 @@ export default function Properties() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Read searches sent from the homepage or from a category link.
   useEffect(() => {
     const params = new URLSearchParams(location.search);
 
     setSearch(params.get("destination") || "");
-    setGuests(params.get("guests") || "Any");
+    setAdults(Math.max(1, Number(params.get("adults") || 1)));
+    setChildren(Math.max(0, Number(params.get("children") || 0)));
+    setInfants(Math.max(0, Number(params.get("infants") || 0)));
     setCheckIn(params.get("checkIn") || "");
     setCheckOut(params.get("checkOut") || "");
 
@@ -200,7 +207,6 @@ export default function Properties() {
     setSelectedFeatures([...new Set(features)]);
   }, [location.search]);
 
-  // Load published properties from Supabase.
   useEffect(() => {
     let active = true;
 
@@ -244,7 +250,6 @@ export default function Properties() {
           "elite" | "super" | "host"
         >();
 
-        // Load membership tiers for the public properties page.
         if (location.pathname !== "/my-properties") {
           const { data: membershipData, error: membershipError } =
             await supabase.rpc("get_public_property_membership_tiers");
@@ -264,7 +269,6 @@ export default function Properties() {
           }
         }
 
-        // Load active property promotions.
         let promotedPropertyIds = new Set<string>();
 
         if (location.pathname !== "/my-properties") {
@@ -306,8 +310,6 @@ export default function Properties() {
           })
         );
 
-        // Keep membership tiers fixed.
-        // Promotions only move properties within their own tier.
         const tierOrder = {
           elite: 0,
           super: 1,
@@ -350,7 +352,6 @@ export default function Properties() {
     );
   }
 
-  // Apply all search choices to the property listings.
   const filteredProperties = properties.filter((property) => {
     const term = search.trim().toLowerCase();
 
@@ -358,12 +359,7 @@ export default function Properties() {
       !term || getSearchText(property).includes(term);
 
     const capacity = Number(property.sleeps || 0);
-
-    const matchesGuests =
-      guests === "Any" ||
-      (guests === "6"
-        ? capacity >= 6
-        : capacity >= Number(guests));
+    const matchesGuests = capacity >= totalGuests;
 
     const matchesFeatures = selectedFeatures.every((feature) =>
       matchesPropertyFeature(property, feature)
@@ -372,7 +368,6 @@ export default function Properties() {
     return matchesSearch && matchesGuests && matchesFeatures;
   });
 
-  // Submit searches from the properties page.
   function handleSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -386,7 +381,10 @@ export default function Properties() {
     if (search.trim()) params.set("destination", search.trim());
     if (checkIn) params.set("checkIn", checkIn);
     if (checkOut) params.set("checkOut", checkOut);
-    if (guests !== "Any") params.set("guests", guests);
+
+    params.set("adults", String(adults));
+    params.set("children", String(children));
+    params.set("infants", String(infants));
 
     if (selectedFeatures.length > 0) {
       params.set(
@@ -396,14 +394,18 @@ export default function Properties() {
     }
 
     navigate(`/properties?${params.toString()}`);
+    setShowGuestPicker(false);
   }
 
   function clearFilters() {
     setSearch("");
-    setGuests("Any");
+    setAdults(1);
+    setChildren(0);
+    setInfants(0);
     setCheckIn("");
     setCheckOut("");
     setSelectedFeatures([]);
+    setShowGuestPicker(false);
     navigate("/properties");
   }
 
@@ -418,7 +420,7 @@ export default function Properties() {
   const activeFilterCount =
     selectedFeatures.length +
     (search.trim() ? 1 : 0) +
-    (guests !== "Any" ? 1 : 0);
+    (totalGuests > 1 || infants > 0 ? 1 : 0);
 
   const today = new Date().toLocaleDateString("en-CA");
 
@@ -643,18 +645,20 @@ export default function Properties() {
             />
           </label>
 
-          <label
+          <div
             style={{
-              flex: "1 1 125px",
+              flex: "1 1 170px",
+              position: "relative",
               color: "#315d43",
               fontSize: "13px",
               fontWeight: 600,
             }}
           >
             Guests
-            <select
-              value={guests}
-              onChange={(event) => setGuests(event.target.value)}
+
+            <button
+              type="button"
+              onClick={() => setShowGuestPicker((open) => !open)}
               style={{
                 display: "block",
                 boxSizing: "border-box",
@@ -664,20 +668,147 @@ export default function Properties() {
                 border: "1px solid #d5e5d8",
                 borderRadius: "12px",
                 background: "#ffffff",
+                textAlign: "left",
                 fontFamily: "inherit",
                 fontSize: "14px",
                 color: "#243b2d",
+                cursor: "pointer",
               }}
             >
-              <option value="Any">Any guests</option>
-              <option value="1">1+ guest</option>
-              <option value="2">2+ guests</option>
-              <option value="3">3+ guests</option>
-              <option value="4">4+ guests</option>
-              <option value="5">5+ guests</option>
-              <option value="6">6+ guests</option>
-            </select>
-          </label>
+              {`${adults} adults, ${children} children, ${infants} infants`}
+            </button>
+
+            {showGuestPicker && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "100%",
+                  right: 0,
+                  zIndex: 20,
+                  width: "270px",
+                  maxWidth: "85vw",
+                  marginTop: "8px",
+                  padding: "18px",
+                  background: "#ffffff",
+                  border: "1px solid #dce7de",
+                  borderRadius: "14px",
+                  boxShadow: "0 12px 30px rgba(0,0,0,0.12)",
+                }}
+              >
+                {[
+                  {
+                    label: "Adults",
+                    description: "18 years and over",
+                    value: adults,
+                    setter: setAdults,
+                    minimum: 1,
+                  },
+                  {
+                    label: "Children",
+                    description: "2–17 years",
+                    value: children,
+                    setter: setChildren,
+                    minimum: 0,
+                  },
+                  {
+                    label: "Infants",
+                    description: "Under 2 years",
+                    value: infants,
+                    setter: setInfants,
+                    minimum: 0,
+                  },
+                ].map((guest) => (
+                  <div
+                    key={guest.label}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      padding: "12px 0",
+                      borderBottom: "1px solid #edf1ed",
+                    }}
+                  >
+                    <div>
+                      <strong style={{ display: "block", color: "#153e2a" }}>
+                        {guest.label}
+                      </strong>
+                      <span style={{ fontSize: "12px", color: "#718078" }}>
+                        {guest.description}
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "12px",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        disabled={guest.value <= guest.minimum}
+                        onClick={() =>
+                          guest.setter(
+                            Math.max(guest.minimum, guest.value - 1)
+                          )
+                        }
+                        style={{
+                          width: "30px",
+                          height: "30px",
+                          borderRadius: "50%",
+                          border: "1px solid #cbd5ce",
+                          background: "#ffffff",
+                          color: "#17643b",
+                          cursor: "pointer",
+                        }}
+                      >
+                        −
+                      </button>
+
+                      <strong style={{ minWidth: "15px", textAlign: "center" }}>
+                        {guest.value}
+                      </strong>
+
+                      <button
+                        type="button"
+                        disabled={adults + children + infants >= 30}
+                        onClick={() => guest.setter(guest.value + 1)}
+                        style={{
+                          width: "30px",
+                          height: "30px",
+                          borderRadius: "50%",
+                          border: "1px solid #17643b",
+                          background: "#ffffff",
+                          color: "#17643b",
+                          cursor: "pointer",
+                        }}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={() => setShowGuestPicker(false)}
+                  style={{
+                    width: "100%",
+                    marginTop: "14px",
+                    padding: "10px",
+                    border: 0,
+                    borderRadius: "8px",
+                    background: "#17643b",
+                    color: "#ffffff",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  Done
+                </button>
+              </div>
+            )}
+          </div>
 
           <button
             type="submit"
@@ -878,9 +1009,6 @@ export default function Properties() {
                 property.images?.split(",")[0]?.trim() ||
                 "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1000&q=80";
 
-              const price =
-                property.price_per_night ?? property.nightly_price;
-
               return (
                 <article
                   key={id}
@@ -905,39 +1033,36 @@ export default function Properties() {
                       }}
                     />
 
-
-{(property.featured ||
-  property.membership_tier === "elite" ||
-  property.membership_tier === "super") && (
-  <img
-    src={
-      property.featured
-        ? property.membership_tier === "elite"
-          ? "/elite-host-featured.png.png"
-          : property.membership_tier === "super"
-          ? "/super-host-featured.png.png"
-          : "/host-free-featured.png.png"
-        : property.membership_tier === "elite"
-        ? "/static-holidays-elite-host%20(1).png"
-        : "/static-holidays-super-host%20(1).png"
-    }
-    alt={`${property.membership_tier} ${
-      property.featured ? "featured " : ""
-    }membership badge`}
-    style={{
-      position: "absolute",
-      top: "10px",
-      right: "10px",
-      width: "105px",
-      height: "105px",
-      objectFit: "contain",
-      zIndex: 2,
-      pointerEvents: "none",
-    }}
-  />
-)}
-
-                    
+                    {(property.featured ||
+                      property.membership_tier === "elite" ||
+                      property.membership_tier === "super") && (
+                      <img
+                        src={
+                          property.featured
+                            ? property.membership_tier === "elite"
+                              ? "/elite-host-featured.png.png"
+                              : property.membership_tier === "super"
+                                ? "/super-host-featured.png.png"
+                                : "/host-free-featured.png.png"
+                            : property.membership_tier === "elite"
+                              ? "/static-holidays-elite-host%20(1).png"
+                              : "/static-holidays-super-host%20(1).png"
+                        }
+                        alt={`${property.membership_tier} ${
+                          property.featured ? "featured " : ""
+                        }membership badge`}
+                        style={{
+                          position: "absolute",
+                          top: "10px",
+                          right: "10px",
+                          width: "105px",
+                          height: "105px",
+                          objectFit: "contain",
+                          zIndex: 2,
+                          pointerEvents: "none",
+                        }}
+                      />
+                    )}
                   </div>
 
                   <div style={{ padding: "22px" }}>
@@ -960,33 +1085,18 @@ export default function Properties() {
                       📍 {property.location || "United Kingdom"}
                     </p>
 
-                    <div style={{ marginBottom: "18px" }}>
-                      <strong
-                        style={{
-                          color: "#17643b",
-                          fontSize: "24px",
-                        }}
-                      >
-                        {price != null ? `£${price}` : "Price on request"}
-                      </strong>
-                      {price != null && (
-                        <span
-                          style={{
-                            color: "#718078",
-                            fontSize: "13px",
-                          }}
-                        >
-                          {" "}
-                          / night
-                        </span>
-                      )}
-                    </div>
-
                     <button
                       type="button"
                       onClick={() =>
                         navigate(`/property/${id}`, {
-                          state: { checkIn, checkOut, guests },
+                          state: {
+                            checkIn,
+                            checkOut,
+                            guests: String(totalGuests),
+                            adults,
+                            children,
+                            infants,
+                          },
                         })
                       }
                       style={{
