@@ -31,11 +31,17 @@ type HostDocument = {
   notes: string | null;
 };
 
+type PropertyPhoto = {
+  property_id: string;
+  public_url: string | null;
+};
+
 const DOCUMENT_LABELS: Record<string, string> = {
   ownership_authority: "Proof of ownership / authority to let",
   public_liability_insurance: "Public liability insurance",
   holiday_let_insurance: "Holiday let insurance",
   gas_safety: "Gas safety certificate",
+  gas_safety_certificate: "Gas safety certificate",
   electrical_safety_eicr: "Electrical safety certificate (EICR)",
   fire_risk_assessment: "Fire risk assessment",
   pat_testing: "PAT testing",
@@ -46,41 +52,6 @@ const DOCUMENT_LABELS: Record<string, string> = {
   hot_tub_safety_evidence: "Hot tub safety evidence",
 };
 
-function countPropertyPhotos(
-  images: string | null,
-  coverImage: string | null
-) {
-  const urls: string[] = [];
-
-  if (images) {
-    try {
-      const parsed = JSON.parse(images);
-
-      if (Array.isArray(parsed)) {
-        parsed.forEach((item) => {
-          if (typeof item === "string" && item.trim()) {
-            urls.push(item.trim());
-          } else if (item && typeof item.url === "string") {
-            urls.push(item.url.trim());
-          }
-        });
-      } else if (typeof parsed === "string" && parsed.trim()) {
-        urls.push(parsed.trim());
-      }
-    } catch {
-      images.split(/[\n,]/).forEach((item) => {
-        if (item.trim()) urls.push(item.trim());
-      });
-    }
-  }
-
-  if (coverImage?.trim()) {
-    urls.push(coverImage.trim());
-  }
-
-  return [...new Set(urls.filter(Boolean))].length;
-}
-
 export default function AdminPropertyApprovals() {
   const navigate = useNavigate();
 
@@ -88,6 +59,7 @@ export default function AdminPropertyApprovals() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [properties, setProperties] = useState<Property[]>([]);
   const [documents, setDocuments] = useState<HostDocument[]>([]);
+  const [photoCounts, setPhotoCounts] = useState<Record<string, number>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -113,10 +85,36 @@ export default function AdminPropertyApprovals() {
 
     if (propertyRows.length === 0) {
       setDocuments([]);
+      setPhotoCounts({});
       return;
     }
 
     const propertyIds = propertyRows.map((property) => property.id);
+
+    // Use the same property_images records as the owner submission page.
+    const { data: photoData, error: photoError } = await supabase
+      .from("property_images")
+      .select("property_id, public_url")
+      .in("property_id", propertyIds);
+
+    if (photoError) {
+      setPhotoCounts({});
+      setError(`Could not check property photographs: ${photoError.message}`);
+    } else {
+      const counts: Record<string, number> = {};
+
+      (photoData || []).forEach((photo: PropertyPhoto) => {
+        if (!photo.public_url?.trim()) return;
+
+        if (!counts[photo.property_id]) {
+          counts[photo.property_id] = 0;
+        }
+
+        counts[photo.property_id] += 1;
+      });
+
+      setPhotoCounts(counts);
+    }
 
     const { data: documentData, error: documentError } = await supabase
       .from("host_documents")
@@ -222,7 +220,7 @@ export default function AdminPropertyApprovals() {
     ];
 
     if (property.has_gas_supply === true) {
-      requiredTypes.push("gas_safety");
+      requiredTypes.push("gas_safety_certificate");
     }
 
     if (property.pat_testing_applicable === true) {
@@ -239,11 +237,7 @@ export default function AdminPropertyApprovals() {
     }
 
     const issues: string[] = [];
-
-    const photoCount = countPropertyPhotos(
-      property.images,
-      property.cover_image_url
-    );
+    const photoCount = photoCounts[property.id] ?? 0;
 
     if (photoCount < 2) {
       issues.push(
@@ -261,7 +255,15 @@ export default function AdminPropertyApprovals() {
 
     for (const type of requiredTypes) {
       const matchingDocuments = propertyDocs
-        .filter((document) => document.document_type === type)
+        .filter((document) => {
+          if (document.document_type === type) return true;
+
+          // Accept the older gas_safety key as well.
+          return (
+            type === "gas_safety_certificate" &&
+            document.document_type === "gas_safety"
+          );
+        })
         .sort((a, b) => {
           return (
             new Date(b.uploaded_at || 0).getTime() -
@@ -485,10 +487,7 @@ export default function AdminPropertyApprovals() {
           const propertyDocs = documentsFor(property.id);
           const issues = readinessIssues(property);
           const ready = issues.length === 0;
-          const photoCount = countPropertyPhotos(
-            property.images,
-            property.cover_image_url
-          );
+          const photoCount = photoCounts[property.id] ?? 0;
 
           return (
             <article className="approval-panel" key={property.id}>
