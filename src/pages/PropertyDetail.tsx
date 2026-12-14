@@ -1251,70 +1251,51 @@ function renderExtraCards(extras: PropertyExtra[]) {
           >
             {property.title}
           </h1>
-         <div
-  style={{
-    display: "flex",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 12,
-  }}
->
-  {property.featured ? (
-    <span
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        padding: "7px 12px",
-        borderRadius: 20,
-        background: "#fff0d6",
-        color: "#8a5700",
-        fontSize: 12,
-        fontWeight: 800,
-      }}
-    >
-      {property.membership_tier?.toLowerCase() === "free"
-        ? "Featured Free Host"
-        : property.membership_tier?.toLowerCase() === "elite"
-          ? "Featured Elite"
-          : property.membership_tier?.toLowerCase() === "super"
-            ? "Featured Super"
-            : "Featured"}
-    </span>
-  ) : (
-    <>
-      {property.membership_tier?.toLowerCase() === "elite" && (
-        <span
-          style={{
-            padding: "7px 12px",
-            borderRadius: 20,
-            background: "#e8f0ff",
-            color: "#2454a6",
-            fontSize: 12,
-            fontWeight: 800,
-          }}
-        >
-          Elite
-        </span>
-      )}
+     
+{(() => {
+  const tier = (property.membership_tier || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[\s-]+/g, "_");
 
-      {property.membership_tier?.toLowerCase() === "super" && (
-        <span
-          style={{
-            padding: "7px 12px",
-            borderRadius: 20,
-            background: "#f1e7ff",
-            color: "#7135a5",
-            fontSize: 12,
-            fontWeight: 800,
-          }}
-        >
-          Super
-        </span>
-      )}
-    </>
-  )}
-</div> 
+  const isFeatured =
+    property.featured === true || property.is_featured === true;
 
+  let badge = null;
+
+  if (isFeatured) {
+    if (tier === "free" || tier === "free_host") {
+      badge = "Featured Free Host";
+    } else if (tier === "elite") {
+      badge = "Featured Elite";
+    } else if (tier === "super") {
+      badge = "Featured Super";
+    } else {
+      badge = "Featured";
+    }
+  } else if (tier === "elite") {
+    badge = "Elite";
+  } else if (tier === "super") {
+    badge = "Super";
+  }
+
+  return badge ? (
+    <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+      <span
+        style={{
+          padding: "7px 12px",
+          borderRadius: 20,
+          background: isFeatured ? "#fff0d6" : "#e8f0ff",
+          color: isFeatured ? "#8a5700" : "#2454a6",
+          fontSize: 12,
+          fontWeight: 800,
+        }}
+      >
+        {badge}
+      </span>
+    </div>
+  ) : null;
+})()}
           {property.location && (
             <p style={{ color: "#718077", margin: 0, fontSize: 14 }}>
               <span aria-hidden="true">⌖ </span>
