@@ -8,6 +8,11 @@ type Property = {
   title: string;
   status: string | null;
   has_hot_tub: boolean | null;
+  has_gas_supply: boolean | null;
+  pat_testing_applicable: boolean | null;
+  admin_review_notes: string | null;
+  images: string | null;
+  cover_image_url: string | null;
 };
 
 type HostDocument = {
@@ -82,6 +87,38 @@ const HOT_TUB_DOCUMENTS: DocumentRequirement[] = [
   },
 ];
 
+function countPropertyPhotos(images: string | null, coverImage: string | null) {
+  const urls: string[] = [];
+
+  if (images) {
+    try {
+      const parsed = JSON.parse(images);
+
+      if (Array.isArray(parsed)) {
+        parsed.forEach((item) => {
+          if (typeof item === "string" && item.trim()) {
+            urls.push(item.trim());
+          } else if (item && typeof item.url === "string") {
+            urls.push(item.url.trim());
+          }
+        });
+      } else if (typeof parsed === "string" && parsed.trim()) {
+        urls.push(parsed.trim());
+      }
+    } catch {
+      images.split(/[\n,]/).forEach((item) => {
+        if (item.trim()) urls.push(item.trim());
+      });
+    }
+  }
+
+  if (coverImage?.trim()) {
+    urls.push(coverImage.trim());
+  }
+
+  return [...new Set(urls.filter(Boolean))].length;
+}
+
 export default function PropertySubmission() {
   const navigate = useNavigate();
 
@@ -102,6 +139,13 @@ export default function PropertySubmission() {
   const selectedProperty = properties.find(
     (property) => property.id === selectedPropertyId
   );
+
+  const photoCount = selectedProperty
+    ? countPropertyPhotos(
+        selectedProperty.images,
+        selectedProperty.cover_image_url
+      )
+    : 0;
 
   const requirements = useMemo(() => {
     const list = [...BASE_DOCUMENTS];
@@ -133,8 +177,7 @@ export default function PropertySubmission() {
     documents
       .filter(
         (document) =>
-          document.status !== "rejected" &&
-          document.file_url
+          document.status !== "rejected" && document.file_url
       )
       .map((document) => document.document_type)
   );
@@ -185,7 +228,9 @@ export default function PropertySubmission() {
 
       const { data, error: propertyError } = await supabase
         .from("properties")
-        .select("id, title, status, has_hot_tub")
+        .select(
+          "id, title, status, has_hot_tub, has_gas_supply, pat_testing_applicable, admin_review_notes, images, cover_image_url"
+        )
         .eq("owner_id", user.id)
         .order("title", { ascending: true });
 
@@ -211,10 +256,14 @@ export default function PropertySubmission() {
     setSelectedPropertyId(propertyId);
     setFiles({});
     setExpiryDates({});
-    setGasInstalled(null);
-    setPatApplicable(null);
     setError("");
     setMessage("");
+
+    const property = properties.find((item) => item.id === propertyId);
+
+    setGasInstalled(property?.has_gas_supply ?? null);
+    setPatApplicable(property?.pat_testing_applicable ?? null);
+
     await loadPropertyDocuments(propertyId);
   }
 
@@ -286,16 +335,17 @@ export default function PropertySubmission() {
       return;
     }
 
+    if (photoCount < 2) {
+      setError("Please add at least two property photos before submitting.");
+      return;
+    }
+
     if (!allDocumentsUploaded) {
       setError("Please upload every required document before submitting.");
       return;
     }
 
-    const alreadySubmitted = ["pending_review", "published"].includes(
-      selectedProperty.status || ""
-    );
-
-    if (alreadySubmitted) {
+    if (["pending_review", "published"].includes(selectedProperty.status || "")) {
       setError("This property has already been submitted or published.");
       return;
     }
@@ -313,6 +363,8 @@ export default function PropertySubmission() {
     const { error: submitError } = await supabase
       .from("properties")
       .update({
+        has_gas_supply: gasInstalled,
+        pat_testing_applicable: patApplicable,
         status: "pending_review",
         is_published: false,
         submitted_for_review_at: new Date().toISOString(),
@@ -325,10 +377,17 @@ export default function PropertySubmission() {
       setError(submitError.message);
     } else {
       setMessage("Your property has been submitted for approval.");
+
       setProperties((current) =>
         current.map((property) =>
           property.id === selectedProperty.id
-            ? { ...property, status: "pending_review" }
+            ? {
+                ...property,
+                status: "pending_review",
+                has_gas_supply: gasInstalled,
+                pat_testing_applicable: patApplicable,
+                admin_review_notes: null,
+              }
             : property
         )
       );
@@ -350,7 +409,11 @@ export default function PropertySubmission() {
   }
 
   if (checking) {
-    return <main className="submission-page"><p>Loading your properties...</p></main>;
+    return (
+      <main className="submission-page">
+        <p>Loading your properties...</p>
+      </main>
+    );
   }
 
   return (
@@ -387,6 +450,7 @@ export default function PropertySubmission() {
         .submission-error { background: #fff0f0; color: #a52e2e; }
         .submission-success { background: #eaf7ee; color: #256344; }
         .submission-muted { color: #718078; font-size: 13px; }
+        .submission-rejection { background: #fff4e8; color: #80501b; border: 1px solid #f0d8b8; padding: 14px; border-radius: 9px; margin-top: 14px; line-height: 1.6; font-size: 13px; }
         @media(max-width:600px) { .submission-page { padding: 18px 12px 40px; } .submission-panel { padding: 17px; } .submission-header { padding: 20px; } }
       `}</style>
 
@@ -409,6 +473,7 @@ export default function PropertySubmission() {
             Select a property you have already saved. Properties already submitted
             or published cannot be submitted again here.
           </p>
+
           <select
             className="submission-select"
             value={selectedPropertyId}
@@ -425,30 +490,77 @@ export default function PropertySubmission() {
                 </option>
               ))}
           </select>
+
           {properties.length === 0 && (
             <p className="submission-muted">You have no saved properties yet.</p>
           )}
+
+          {selectedProperty?.status === "rejected" &&
+            selectedProperty.admin_review_notes && (
+              <div className="submission-rejection">
+                <strong>Administrator feedback — changes required</strong>
+                <p>{selectedProperty.admin_review_notes}</p>
+                You can upload corrected documents and submit this property again.
+              </div>
+            )}
         </section>
 
         {selectedProperty && (
           <>
             <section className="submission-panel">
-              <h2>2. Confirm which requirements apply</h2>
+              <h2>2. Property photographs</h2>
+              <p className="submission-help">
+                At least two property photographs are required before you can
+                submit your listing for approval.
+              </p>
+              <strong>
+                {photoCount} of 2 minimum photographs detected
+              </strong>
+              {photoCount < 2 && (
+                <p className="submission-muted">
+                  Please return to your property editing page and add more
+                  photographs before submitting.
+                </p>
+              )}
+              {photoCount >= 2 && (
+                <p className="submission-status">Photo requirement met</p>
+              )}
+              <p>
+                <Link to={`/edit-property/${selectedProperty.id}`}>
+                  Edit property photographs
+                </Link>
+              </p>
+            </section>
+
+            <section className="submission-panel">
+              <h2>3. Confirm which requirements apply</h2>
               <p className="submission-help">
                 These answers determine which certificates are required for this property.
               </p>
 
               <strong>Is gas installed at this property?</strong>
               <div className="submission-choice">
-                <label><input type="radio" name="gas" checked={gasInstalled === true} onChange={() => setGasInstalled(true)} /> Yes</label>
-                <label><input type="radio" name="gas" checked={gasInstalled === false} onChange={() => setGasInstalled(false)} /> No</label>
+                <label>
+                  <input type="radio" name="gas" checked={gasInstalled === true} onChange={() => setGasInstalled(true)} />
+                  Yes
+                </label>
+                <label>
+                  <input type="radio" name="gas" checked={gasInstalled === false} onChange={() => setGasInstalled(false)} />
+                  No
+                </label>
               </div>
 
               <div style={{ marginTop: 20 }}>
                 <strong>Does this property have portable appliances requiring PAT testing?</strong>
                 <div className="submission-choice">
-                  <label><input type="radio" name="pat" checked={patApplicable === true} onChange={() => setPatApplicable(true)} /> Yes</label>
-                  <label><input type="radio" name="pat" checked={patApplicable === false} onChange={() => setPatApplicable(false)} /> No</label>
+                  <label>
+                    <input type="radio" name="pat" checked={patApplicable === true} onChange={() => setPatApplicable(true)} />
+                    Yes
+                  </label>
+                  <label>
+                    <input type="radio" name="pat" checked={patApplicable === false} onChange={() => setPatApplicable(false)} />
+                    No
+                  </label>
                 </div>
               </div>
 
@@ -460,7 +572,7 @@ export default function PropertySubmission() {
             </section>
 
             <section className="submission-panel">
-              <h2>3. Upload your documents</h2>
+              <h2>4. Upload your documents</h2>
               <p className="submission-help">
                 Upload each document as a PDF or image. Files are stored privately
                 and can only be opened by authorised reviewers. An uploaded
@@ -527,21 +639,25 @@ export default function PropertySubmission() {
             </section>
 
             <section className="submission-panel">
-              <h2>4. Submit property for approval</h2>
+              <h2>5. Submit property for approval</h2>
               <p className="submission-help">
-                You can submit once every applicable document has been uploaded.
-                Your property will remain unpublished while it is being reviewed.
+                You can submit once every applicable document has been uploaded
+                and the property has at least two photographs. Your property
+                will remain unpublished while it is being reviewed.
               </p>
+
               <p className="submission-muted">
                 {requirements.filter((item) => completedTypes.has(item.type)).length}
                 {" of "}
                 {requirements.length} required documents uploaded.
               </p>
+
               <button
                 className="submission-button"
                 disabled={
                   loading ||
                   !allDocumentsUploaded ||
+                  photoCount < 2 ||
                   gasInstalled === null ||
                   patApplicable === null
                 }
