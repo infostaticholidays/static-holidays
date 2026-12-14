@@ -49,7 +49,8 @@ import PropertyExtras from "./pages/PropertyExtras";
 import HostSubscriptions from "./HostSubscriptions";
 import HostPayments from "./pages/HostPayments";
 import HostEarnings from "./pages/HostEarnings";
-
+import PropertySubmission from "./pages/PropertySubmission";
+import AdminPropertyApprovals from "./pages/AdminPropertyApprovals";
 function NotFound() {
   return (
     <div style={{ padding: "40px", textAlign: "center" }}>
@@ -224,6 +225,15 @@ export default function App() {
   path="/admin/finance"
   element={<Finance />}
 />      
+          <Route
+  path="/property-submission"
+  element={<PropertySubmission />}
+/>
+
+<Route
+  path="/admin/property-approvals"
+  element={<AdminPropertyApprovals />}
+/>
 
           <Route path="*" element={<NotFound />} />
         </Routes>
