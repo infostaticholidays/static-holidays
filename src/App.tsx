@@ -48,6 +48,7 @@ import CookieConsent from "./components/CookieConsent";
 import PropertyExtras from "./pages/PropertyExtras";
 import HostSubscriptions from "./HostSubscriptions";
 import HostPayments from "./pages/HostPayments";
+import HostEarnings from "./pages/HostEarnings";
 
 function NotFound() {
   return (
