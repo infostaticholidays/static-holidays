@@ -1251,6 +1251,69 @@ function renderExtraCards(extras: PropertyExtra[]) {
           >
             {property.title}
           </h1>
+         <div
+  style={{
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 12,
+  }}
+>
+  {property.featured ? (
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        padding: "7px 12px",
+        borderRadius: 20,
+        background: "#fff0d6",
+        color: "#8a5700",
+        fontSize: 12,
+        fontWeight: 800,
+      }}
+    >
+      {property.membership_tier?.toLowerCase() === "free"
+        ? "Featured Free Host"
+        : property.membership_tier?.toLowerCase() === "elite"
+          ? "Featured Elite"
+          : property.membership_tier?.toLowerCase() === "super"
+            ? "Featured Super"
+            : "Featured"}
+    </span>
+  ) : (
+    <>
+      {property.membership_tier?.toLowerCase() === "elite" && (
+        <span
+          style={{
+            padding: "7px 12px",
+            borderRadius: 20,
+            background: "#e8f0ff",
+            color: "#2454a6",
+            fontSize: 12,
+            fontWeight: 800,
+          }}
+        >
+          Elite
+        </span>
+      )}
+
+      {property.membership_tier?.toLowerCase() === "super" && (
+        <span
+          style={{
+            padding: "7px 12px",
+            borderRadius: 20,
+            background: "#f1e7ff",
+            color: "#7135a5",
+            fontSize: 12,
+            fontWeight: 800,
+          }}
+        >
+          Super
+        </span>
+      )}
+    </>
+  )}
+</div> 
 
           {property.location && (
             <p style={{ color: "#718077", margin: 0, fontSize: 14 }}>
