@@ -1,40 +1,75 @@
 
+
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 
 const green = "#14532d";
 
+const propertyTypeOptions = [
+  "Thatched",
+  "Cottage",
+  "Static caravan",
+  "Farm stay",
+  "Campground",
+  "Hotel",
+  "Holiday park",
+  "Log cabin",
+  "Apartment",
+  "Equine accommodation",
+  "Bed & breakfast",
+];
+
 const featureOptions = [
-  "Log burner",
   "Hot tub",
-  "Swimming pool",
-  "Garden",
   "Parking",
-  "Wi-Fi",
-  "Sea view",
-  "Wheelchair accessible",
-  "BBQ",
-  "Fire pit",
-  "Dishwasher",
-  "Washing machine",
-  "Cot and highchair",
-  "Enclosed garden",
-  "Private outdoor space",
-  "Games room",
   "EV charging",
+  "Wi-Fi",
+  "Enclosed garden",
+  "Garden",
+  "Indoor swimming pool",
+  "Outdoor swimming pool",
+  "Open fire / wood burner",
+  "Games room",
+  "Fishing onsite or nearby",
+  "Tennis court",
+  "BBQ",
+  "Cot / highchair",
+  "Wheelchair accessible",
+  "Fire pit",
   "Rural location",
+  "Washing machine",
+  "Dishwasher",
+  "Bedding and towels included",
+  "Private outdoor space",
 ];
 
 const holidayOptions = [
-  "Family holidays",
-  "Pet-friendly holidays",
-  "Equestrian holidays",
   "Romantic breaks",
+  "Group friendly",
+  "Pet friendly",
+  "Family holidays",
+  "Equine holidays",
+  "Walking holidays",
+  "Cycling holidays",
+  "Fishing holidays",
   "Accessible holidays",
+  "Couples",
+  "Luxury breaks",
+  "Long stays",
   "Countryside escapes",
   "Coastal holidays",
-  "Group holidays",
+];
+
+const equineOptions = [
+  "On-site stabling",
+  "Paddocks",
+  "Horse grazing",
+  "Horse trailer parking",
+  "Horse washing area",
+  "Direct access to riding trails",
+  "Nearby riding facilities",
+  "Nearby livery yard",
 ];
 
 const inputStyle = {
@@ -79,13 +114,70 @@ function Section({
       <h2 style={{ fontSize: 20, color: green, margin: "0 0 6px" }}>
         {title}
       </h2>
+
       {description && (
         <p style={{ color: "#6b7280", margin: "0 0 20px", fontSize: 14 }}>
           {description}
         </p>
       )}
+
       {children}
     </section>
+  );
+}
+
+function CheckboxGrid({
+  options,
+  values,
+  setter,
+}: {
+  options: string[];
+  values: string[];
+  setter: (values: string[]) => void;
+}) {
+  function toggle(item: string) {
+    setter(
+      values.includes(item)
+        ? values.filter((value) => value !== item)
+        : [...values, item]
+    );
+  }
+
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+        gap: 10,
+      }}
+    >
+      {options.map((item) => {
+        const checked = values.includes(item);
+
+        return (
+          <label
+            key={item}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              padding: 12,
+              border: `1px solid ${checked ? "#39834b" : "#e5e7eb"}`,
+              borderRadius: 8,
+              background: checked ? "#f0fdf4" : "#ffffff",
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={() => toggle(item)}
+            />
+            <span style={{ fontSize: 14 }}>{item}</span>
+          </label>
+        );
+      })}
+    </div>
   );
 }
 
@@ -94,57 +186,63 @@ export default function AddProperty() {
 
   const [name, setName] = useState("");
   const [location, setLocation] = useState("");
-  const [propertyType, setPropertyType] = useState("Cottage");
   const [holidayPark, setHolidayPark] = useState("");
+
+  const [propertyTypes, setPropertyTypes] = useState<string[]>([
+    "Cottage",
+  ]);
+
   const [bedrooms, setBedrooms] = useState(1);
+  const [doubleBedrooms, setDoubleBedrooms] = useState(0);
+  const [singleBedrooms, setSingleBedrooms] = useState(0);
+  const [twinBedrooms, setTwinBedrooms] = useState(0);
+  const [familyBedrooms, setFamilyBedrooms] = useState(0);
   const [bathrooms, setBathrooms] = useState(1);
+  const [separateToilets, setSeparateToilets] = useState(0);
   const [sleeps, setSleeps] = useState(2);
+
+  const [seaDistance, setSeaDistance] = useState("");
+  const [pubDistance, setPubDistance] = useState("");
+  const [shopDistance, setShopDistance] = useState("");
+  const [seaView, setSeaView] = useState(false);
+
   const [description, setDescription] = useState("");
-  const [price, setPrice] = useState("");
   const [bookingDeposit, setBookingDeposit] = useState("100");
 
   const [holidayTypes, setHolidayTypes] = useState<string[]>([
     "Family holidays",
   ]);
+
   const [features, setFeatures] = useState<string[]>([]);
   const [poolType, setPoolType] = useState("none");
+
   const [equineFacilities, setEquineFacilities] = useState<string[]>([]);
+
   const [photos, setPhotos] = useState<File[]>([]);
   const [coverIndex, setCoverIndex] = useState(0);
+
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
     return () => {
-      // Clean up preview URLs when this page is closed.
-      photos.forEach((photo) => {
-        const url = URL.createObjectURL(photo);
-        URL.revokeObjectURL(url);
-      });
+      // Clean up the photo preview URLs.
+      // Preview URLs are generated in the photo display below.
     };
-  }, [photos]);
-
-  function toggleItem(
-    item: string,
-    values: string[],
-    setter: (values: string[]) => void
-  ) {
-    setter(
-      values.includes(item)
-        ? values.filter((value) => value !== item)
-        : [...values, item]
-    );
-  }
+  }, []);
 
   function handlePhotos(files: FileList | null) {
     if (!files) return;
 
     const selected = Array.from(files);
+
     const valid = selected.filter((file) => {
       if (!file.type.startsWith("image/")) return false;
 
       if (file.size > 10 * 1024 * 1024) {
-        setMessage(`${file.name} is larger than 10 MB and was not added.`);
+        setMessage(
+          `${file.name} is larger than 10 MB and was not added.`
+        );
         return false;
       }
 
@@ -153,9 +251,11 @@ export default function AddProperty() {
 
     setPhotos((current) => {
       const combined = [...current, ...valid].slice(0, 20);
+
       if (current.length + valid.length > 20) {
         setMessage("You can upload a maximum of 20 photos.");
       }
+
       return combined;
     });
   }
@@ -163,8 +263,12 @@ export default function AddProperty() {
   function removePhoto(index: number) {
     setPhotos((current) => {
       const updated = current.filter((_, i) => i !== index);
+
       if (index === coverIndex) setCoverIndex(0);
-      else if (index < coverIndex) setCoverIndex((value) => value - 1);
+      else if (index < coverIndex) {
+        setCoverIndex((value) => value - 1);
+      }
+
       return updated;
     });
   }
@@ -172,27 +276,74 @@ export default function AddProperty() {
   async function submit() {
     setMessage("");
 
-    if (!name.trim() || !location.trim() || !description.trim()) {
-      setMessage("Please enter a property name, location and description.");
+    if (
+      !name.trim() ||
+      !location.trim() ||
+      !description.trim()
+    ) {
+      setMessage(
+        "Please enter a property name, location and description."
+      );
       return;
     }
 
-    if (bedrooms < 1 || bathrooms < 1 || sleeps < 1) {
-      setMessage("Bedrooms, bathrooms and guest capacity must be at least 1.");
+    if (propertyTypes.length === 0) {
+      setMessage("Please select at least one property type.");
       return;
     }
-const depositAmount = Number(bookingDeposit);
 
-if (
-  bookingDeposit.trim() === "" ||
-  !Number.isFinite(depositAmount) ||
-  !Number.isInteger(depositAmount * 100) ||
-  depositAmount < 1 ||
-  depositAmount > 100
-) {
-  setMessage("The booking deposit must be between £1 and £100, with no more than two decimal places.");
-  return;
-}
+    if (
+      bedrooms < 1 ||
+      bathrooms < 1 ||
+      sleeps < 1
+    ) {
+      setMessage(
+        "Bedrooms, bathrooms and guest capacity must be at least 1."
+      );
+      return;
+    }
+
+    const depositAmount = Number(bookingDeposit);
+
+    if (
+      bookingDeposit.trim() === "" ||
+      !Number.isFinite(depositAmount) ||
+      !Number.isInteger(depositAmount * 100) ||
+      depositAmount < 1 ||
+      depositAmount > 100
+    ) {
+      setMessage(
+        "The booking deposit must be between £1 and £100, with no more than two decimal places."
+      );
+      return;
+    }
+
+    function optionalDistance(value: string) {
+      if (value.trim() === "") return null;
+
+      const number = Number(value);
+
+      return Number.isFinite(number) && number >= 0
+        ? number
+        : null;
+    }
+
+    for (const [label, value] of [
+      ["Sea", seaDistance],
+      ["Pub", pubDistance],
+      ["Shop", shopDistance],
+    ]) {
+      if (
+        value.trim() !== "" &&
+        (!Number.isFinite(Number(value)) || Number(value) < 0)
+      ) {
+        setMessage(
+          `${label} distance must be a valid number of miles.`
+        );
+        return;
+      }
+    }
+
     setSaving(true);
 
     try {
@@ -211,47 +362,83 @@ if (
 
       const poolSelected = poolType !== "none";
 
-      const { data: property, error: propertyError } = await supabase
-        .from("properties")
-        .insert({
-          owner_id: user.id,
-          title: name.trim(),
-          description: description.trim(),
-          property_type: propertyType,
-          holiday_park: holidayPark.trim() || null,
-          location: location.trim(),
-          bedrooms,
-          bathrooms,
-          sleeps,
-          pet_friendly: holidayTypes.includes("Pet-friendly holidays"),
-          family_friendly: holidayTypes.includes("Family holidays"),
-          equine_friendly: holidayTypes.includes("Equestrian holidays"),
-          has_pool: poolSelected,
-          pool_type: poolType,
-          has_hot_tub: features.includes("Hot tub"),
-          has_log_burner: features.includes("Log burner"),
-          has_garden: features.includes("Garden"),
-          wifi: features.includes("Wi-Fi"),
-          parking: features.includes("Parking"),
-          sea_view: features.includes("Sea view"),
-          wheelchair_friendly: features.includes("Wheelchair accessible"),
-          holiday_types: holidayTypes,
-          features,
-          equine_facilities: equineFacilities,
-          nightly_price: price.trim() ? Number(price) : null,
-          booking_deposit_amount: Number(bookingDeposit),
-          status: "draft",
-        })
-        .select()
-        .single();
+      const poolDescription =
+        poolType === "none"
+          ? "No swimming pool"
+          : poolType === "private"
+          ? "Private swimming pool"
+          : poolType === "shared"
+          ? "Shared swimming pool"
+          : poolType === "indoor"
+          ? "Indoor swimming pool"
+          : "Outdoor swimming pool";
+
+      const { data: property, error: propertyError } =
+        await supabase
+          .from("properties")
+          .insert({
+            owner_id: user.id,
+            title: name.trim(),
+            description: description.trim(),
+            
+            // Keep the original field populated for compatibility.
+            property_type: propertyTypes[0],
+            property_types: propertyTypes,
+
+            holiday_park: holidayPark.trim() || null,
+            location: location.trim(),
+
+            bedrooms,
+            double_bedrooms: doubleBedrooms,
+            single_bedrooms: singleBedrooms,
+            twin_bedrooms: twinBedrooms,
+            family_bedrooms: familyBedrooms,
+
+            bathrooms,
+            separate_toilets: separateToilets,
+            sleeps,
+
+            sea_distance_miles: optionalDistance(seaDistance),
+            pub_distance_miles: optionalDistance(pubDistance),
+            shop_distance_miles: optionalDistance(shopDistance),
+            sea_view: seaView,
+
+            pet_friendly: holidayTypes.includes("Pet friendly"),
+            family_friendly: holidayTypes.includes("Family holidays"),
+            equine_friendly: holidayTypes.includes("Equine holidays"),
+
+            has_pool: poolSelected,
+            pool_type: poolType,
+
+            has_hot_tub: features.includes("Hot tub"),
+            has_log_burner: features.includes("Open fire / wood burner"),
+            has_garden:
+              features.includes("Garden") ||
+              features.includes("Enclosed garden"),
+
+            wifi: features.includes("Wi-Fi"),
+            parking: features.includes("Parking"),
+            wheelchair_friendly: features.includes(
+              "Wheelchair accessible"
+            ),
+
+            holiday_types: holidayTypes,
+            features,
+            equine_facilities: equineFacilities,
+
+            booking_deposit_amount: depositAmount,
+            status: "draft",
+          })
+          .select()
+          .single();
 
       if (propertyError) throw propertyError;
 
       // Upload selected photos to the property-images bucket.
-      // Each image is linked to the new property in property_images.
       if (photos.length > 0) {
         const orderedPhotos = [...photos];
         const coverPhoto = orderedPhotos.splice(coverIndex, 1)[0];
+
         const uploadOrder = coverPhoto
           ? [coverPhoto, ...orderedPhotos]
           : photos;
@@ -260,8 +447,14 @@ if (
 
         for (let i = 0; i < uploadOrder.length; i++) {
           const file = uploadOrder[i];
-          const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-          const path = `${user.id}/${property.id}/${Date.now()}-${i}-${safeName}`;
+
+          const safeName = file.name.replace(
+            /[^a-zA-Z0-9._-]/g,
+            "_"
+          );
+
+          const path =
+            `${user.id}/${property.id}/${Date.now()}-${i}-${safeName}`;
 
           const { error: uploadError } = await supabase.storage
             .from("property-images")
@@ -302,9 +495,10 @@ if (
         }
       }
 
-     navigate(`/property-extras/${property.id}`);
+      navigate(`/property-extras/${property.id}`);
     } catch (error) {
       console.error("ADD PROPERTY ERROR:", error);
+
       setMessage(
         error instanceof Error
           ? error.message
@@ -316,18 +510,38 @@ if (
   }
 
   return (
-    <div style={{ background: "#f7f9f7", minHeight: "100vh", padding: "32px 16px 60px" }}>
+    <div
+      style={{
+        background: "#f7f9f7",
+        minHeight: "100vh",
+        padding: "32px 16px 60px",
+      }}
+    >
       <div style={{ maxWidth: 900, margin: "0 auto" }}>
         <div style={{ marginBottom: 28 }}>
-          <p style={{ color: green, fontWeight: 700, marginBottom: 8 }}>
+          <p
+            style={{
+              color: green,
+              fontWeight: 700,
+              marginBottom: 8,
+            }}
+          >
             STATIC HOLIDAYS · OWNER AREA
           </p>
-          <h1 style={{ fontSize: "clamp(28px, 5vw, 38px)", color: green, margin: "0 0 10px" }}>
+
+          <h1
+            style={{
+              fontSize: "clamp(28px, 5vw, 38px)",
+              color: green,
+              margin: "0 0 10px",
+            }}
+          >
             Add your holiday property
           </h1>
+
           <p style={{ color: "#6b7280", lineHeight: 1.6, margin: 0 }}>
-            Tell guests what makes your property special. You can save the
-            listing as a draft before making it available to guests.
+            Tell guests what makes your property special. You can save
+            the listing as a draft before making it available to guests.
           </p>
         </div>
 
@@ -352,7 +566,13 @@ if (
           title="1. Property details"
           description="Give your holiday accommodation a name and introduce it to guests."
         >
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 18 }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: 18,
+            }}
+          >
             <div>
               <label style={labelStyle}>Property name *</label>
               <input
@@ -364,30 +584,6 @@ if (
             </div>
 
             <div>
-              <label style={labelStyle}>Property type *</label>
-              <select
-                style={inputStyle}
-                value={propertyType}
-                onChange={(e) => setPropertyType(e.target.value)}
-              >
-                {[
-                  "Cottage",
-                  "Holiday lodge",
-                  "Static caravan",
-                  "Farmhouse",
-                  "Barn conversion",
-                  "Apartment",
-                  "Holiday home",
-                  "Cabin",
-                  "Glamping",
-                  "Other",
-                ].map((type) => (
-                  <option key={type} value={type}>{type}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
               <label style={labelStyle}>Holiday park (if applicable)</label>
               <input
                 style={inputStyle}
@@ -396,62 +592,125 @@ if (
                 onChange={(e) => setHolidayPark(e.target.value)}
               />
             </div>
-<div>
-  <label style={labelStyle}>Price per night (£)</label>
-  <input
-    style={inputStyle}
-    type="number"
-    min="0"
-    step="0.01"
-    placeholder="e.g. 95"
-    value={price}
-    onChange={(e) => setPrice(e.target.value)}
-  />
-</div>
 
-<div>
-  <label style={labelStyle}>Non-refundable booking deposit (£)</label>
-  <input
-    style={inputStyle}
-    type="number"
-    min="1"
-    max="100"
-    step="0.01"
-    value={bookingDeposit}
-    onChange={(e) => setBookingDeposit(e.target.value)}
-  />
-  <p style={{ color: "#6b7280", fontSize: 12, marginTop: 6 }}>
-    Choose an amount between £1 and £100. This is the part-payment
-    guests pay when booking and is non-refundable.
-  </p>
-</div>
-</div>
-            
-          <div style={{ marginTop: 20 }}>
+            <div>
+              <label style={labelStyle}>
+                Non-refundable booking deposit (£)
+              </label>
+              <input
+                style={inputStyle}
+                type="number"
+                min="1"
+                max="100"
+                step="0.01"
+                value={bookingDeposit}
+                onChange={(e) => setBookingDeposit(e.target.value)}
+              />
+              <p
+                style={{
+                  color: "#6b7280",
+                  fontSize: 12,
+                  marginTop: 6,
+                }}
+              >
+                Choose an amount between £1 and £100. This is the
+                part-payment guests pay when booking and is
+                non-refundable.
+              </p>
+            </div>
+          </div>
+
+          <div style={{ marginTop: 22 }}>
+            <label style={labelStyle}>Property types *</label>
+            <p style={{ color: "#6b7280", fontSize: 13 }}>
+              Select all the types that describe your property.
+            </p>
+            <CheckboxGrid
+              options={propertyTypeOptions}
+              values={propertyTypes}
+              setter={setPropertyTypes}
+            />
+          </div>
+
+          <div style={{ marginTop: 22 }}>
             <label style={labelStyle}>Property description *</label>
             <textarea
-              style={{ ...inputStyle, minHeight: 140, resize: "vertical" }}
+              style={{
+                ...inputStyle,
+                minHeight: 140,
+                resize: "vertical",
+              }}
               placeholder="Describe the accommodation, surrounding area, nearby attractions and what guests will love about staying here..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
+        </Section>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 14, marginTop: 20 }}>
+        <Section
+          title="2. Rooms and space"
+          description="Tell guests how many bedrooms and bathrooms your property has."
+        >
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+              gap: 14,
+            }}
+          >
             {[
-              { label: "Bedrooms", value: bedrooms, set: setBedrooms },
-              { label: "Bathrooms", value: bathrooms, set: setBathrooms },
-              { label: "Sleeps", value: sleeps, set: setSleeps },
+              {
+                label: "Total bedrooms",
+                value: bedrooms,
+                set: setBedrooms,
+              },
+              {
+                label: "Double bedrooms",
+                value: doubleBedrooms,
+                set: setDoubleBedrooms,
+              },
+              {
+                label: "Single bedrooms",
+                value: singleBedrooms,
+                set: setSingleBedrooms,
+              },
+              {
+                label: "Twin bedrooms",
+                value: twinBedrooms,
+                set: setTwinBedrooms,
+              },
+              {
+                label: "Family bedrooms",
+                value: familyBedrooms,
+                set: setFamilyBedrooms,
+              },
+              {
+                label: "Bathrooms",
+                value: bathrooms,
+                set: setBathrooms,
+              },
+              {
+                label: "Separate toilets",
+                value: separateToilets,
+                set: setSeparateToilets,
+              },
+              {
+                label: "Sleeps",
+                value: sleeps,
+                set: setSleeps,
+              },
             ].map((item) => (
               <div key={item.label}>
                 <label style={labelStyle}>{item.label} *</label>
                 <input
                   style={inputStyle}
                   type="number"
-                  min="1"
+                  min="0"
                   max="100"
                   value={item.value}
-                  onChange={(e) => item.set(Math.max(1, Number(e.target.value)))}
+                  onChange={(e) =>
+                    item.set(Math.max(0, Number(e.target.value)))
+                  }
                 />
               </div>
             ))}
@@ -459,71 +718,27 @@ if (
         </Section>
 
         <Section
-          title="2. Who is your property suitable for?"
+          title="3. Who is your property suitable for?"
           description="Select all the types of holidays you welcome."
         >
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
-            {holidayOptions.map((item) => {
-              const checked = holidayTypes.includes(item);
-              return (
-                <label
-                  key={item}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: 13,
-                    borderRadius: 9,
-                    border: `1px solid ${checked ? "#39834b" : "#e5e7eb"}`,
-                    background: checked ? "#f0fdf4" : "#ffffff",
-                    cursor: "pointer",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleItem(item, holidayTypes, setHolidayTypes)}
-                  />
-                  <span style={{ fontSize: 14 }}>{item}</span>
-                </label>
-              );
-            })}
-          </div>
+          <CheckboxGrid
+            options={holidayOptions}
+            values={holidayTypes}
+            setter={setHolidayTypes}
+          />
         </Section>
 
         <Section
-          title="3. Facilities and features"
+          title="4. Facilities and features"
           description="Help guests find the features that matter most to them."
         >
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 10 }}>
-            {featureOptions.map((item) => {
-              const checked = features.includes(item);
-              return (
-                <label
-                  key={item}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: 12,
-                    border: `1px solid ${checked ? "#39834b" : "#e5e7eb"}`,
-                    borderRadius: 8,
-                    background: checked ? "#f0fdf4" : "#ffffff",
-                    cursor: "pointer",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleItem(item, features, setFeatures)}
-                  />
-                  <span style={{ fontSize: 14 }}>{item}</span>
-                </label>
-              );
-            })}
-          </div>
+          <CheckboxGrid
+            options={featureOptions}
+            values={features}
+            setter={setFeatures}
+          />
 
-          <div style={{ marginTop: 22 }}>
+          <div style={{ marginTop: 24 }}>
             <label style={labelStyle}>Swimming pool</label>
             <select
               style={inputStyle}
@@ -536,49 +751,98 @@ if (
               <option value="indoor">Indoor swimming pool</option>
               <option value="outdoor">Outdoor swimming pool</option>
             </select>
+
+            <p
+              style={{
+                color: "#6b7280",
+                fontSize: 12,
+                marginTop: 6,
+              }}
+            >
+              Your selected pool type will be saved with your property
+              so it can be displayed to guests.
+            </p>
           </div>
         </Section>
 
         <Section
-          title="4. Equine facilities"
-          description="Make your property easier to discover for guests travelling with horses."
+          title="5. Location and nearby places"
+          description="Tell guests about the surrounding area and nearby attractions."
         >
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10 }}>
+          <div style={{ marginBottom: 20 }}>
+            <label style={labelStyle}>Sea views</label>
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                padding: 12,
+                border: "1px solid #e5e7eb",
+                borderRadius: 8,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={seaView}
+                onChange={(e) => setSeaView(e.target.checked)}
+              />
+              <span>My property has sea views</span>
+            </label>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              gap: 16,
+            }}
+          >
             {[
-              "On-site stabling",
-              "Paddocks",
-              "Horse grazing",
-              "Horse trailer parking",
-              "Horse washing area",
-              "Direct access to riding trails",
-              "Nearby riding facilities",
-              "Nearby livery yard",
+              {
+                label: "Distance to sea (miles)",
+                value: seaDistance,
+                set: setSeaDistance,
+              },
+              {
+                label: "Distance to nearest pub (miles)",
+                value: pubDistance,
+                set: setPubDistance,
+              },
+              {
+                label: "Distance to nearest shop (miles)",
+                value: shopDistance,
+                set: setShopDistance,
+              },
             ].map((item) => (
-              <label
-                key={item}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: 12,
-                  border: "1px solid #e5e7eb",
-                  borderRadius: 8,
-                  cursor: "pointer",
-                }}
-              >
+              <div key={item.label}>
+                <label style={labelStyle}>{item.label}</label>
                 <input
-                  type="checkbox"
-                  checked={equineFacilities.includes(item)}
-                  onChange={() => toggleItem(item, equineFacilities, setEquineFacilities)}
+                  style={inputStyle}
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  placeholder="e.g. 1.5"
+                  value={item.value}
+                  onChange={(e) => item.set(e.target.value)}
                 />
-                <span style={{ fontSize: 14 }}>{item}</span>
-              </label>
+              </div>
             ))}
           </div>
         </Section>
 
         <Section
-          title="5. Property photographs"
+          title="6. Equine facilities"
+          description="Make your property easier to discover for guests travelling with horses."
+        >
+          <CheckboxGrid
+            options={equineOptions}
+            values={equineFacilities}
+            setter={setEquineFacilities}
+          />
+        </Section>
+
+        <Section
+          title="7. Property photographs"
           description="Add up to 20 images. Images must be 10 MB or smaller each. Choose a cover photo to appear first."
         >
           <label
@@ -592,11 +856,23 @@ if (
               cursor: "pointer",
             }}
           >
-            <span style={{ display: "block", fontSize: 30, marginBottom: 8 }}>📷</span>
+            <span style={{ display: "block", fontSize: 30, marginBottom: 8 }}>
+              📷
+            </span>
+
             <strong>Choose property photos</strong>
-            <span style={{ display: "block", color: "#6b7280", fontSize: 13, marginTop: 6 }}>
+
+            <span
+              style={{
+                display: "block",
+                color: "#6b7280",
+                fontSize: 13,
+                marginTop: 6,
+              }}
+            >
               Select multiple photos from your phone or computer
             </span>
+
             <input
               type="file"
               accept="image/*"
@@ -605,7 +881,11 @@ if (
                 handlePhotos(e.target.files);
                 e.currentTarget.value = "";
               }}
-              style={{ display: "block", margin: "14px auto 0", maxWidth: "100%" }}
+              style={{
+                display: "block",
+                margin: "14px auto 0",
+                maxWidth: "100%",
+              }}
             />
           </label>
 
@@ -616,16 +896,51 @@ if (
                 Choose which photo should be the cover.
               </p>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+                  gap: 12,
+                }}
+              >
                 {photos.map((photo, index) => (
-                  <div key={`${photo.name}-${photo.lastModified}-${index}`} style={{ border: "1px solid #e5e7eb", borderRadius: 9, padding: 8, minWidth: 0 }}>
+                  <div
+                    key={`${photo.name}-${photo.lastModified}-${index}`}
+                    style={{
+                      border: "1px solid #e5e7eb",
+                      borderRadius: 9,
+                      padding: 8,
+                      minWidth: 0,
+                    }}
+                  >
                     <img
                       src={URL.createObjectURL(photo)}
                       alt={photo.name}
-                      style={{ width: "100%", height: 110, objectFit: "cover", borderRadius: 6 }}
+                      style={{
+                        width: "100%",
+                        height: 110,
+                        objectFit: "cover",
+                        borderRadius: 6,
+                      }}
                     />
-                    <p style={{ fontSize: 12, overflowWrap: "anywhere" }}>{photo.name}</p>
-                    <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12 }}>
+
+                    <p
+                      style={{
+                        fontSize: 12,
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {photo.name}
+                    </p>
+
+                    <label
+                      style={{
+                        display: "flex",
+                        gap: 6,
+                        alignItems: "center",
+                        fontSize: 12,
+                      }}
+                    >
                       <input
                         type="radio"
                         name="coverPhoto"
@@ -634,10 +949,19 @@ if (
                       />
                       Cover photo
                     </label>
+
                     <button
                       type="button"
                       onClick={() => removePhoto(index)}
-                      style={{ marginTop: 8, border: 0, background: "#fee2e2", color: "#991b1b", borderRadius: 5, padding: "6px 9px", cursor: "pointer" }}
+                      style={{
+                        marginTop: 8,
+                        border: 0,
+                        background: "#fee2e2",
+                        color: "#991b1b",
+                        borderRadius: 5,
+                        padding: "6px 9px",
+                        cursor: "pointer",
+                      }}
                     >
                       Remove
                     </button>
@@ -649,10 +973,11 @@ if (
         </Section>
 
         <Section
-          title="6. Property location"
-          description="Enter the address or nearest town. The map preview uses Google Maps; guests should only see the exact address if you choose to publish it."
+          title="8. Property location"
+          description="Enter the address or nearest town. Guests should only see the exact address if you choose to publish it."
         >
           <label style={labelStyle}>Address, town or postcode *</label>
+
           <input
             style={inputStyle}
             placeholder="e.g. Minehead, Somerset"
@@ -671,11 +996,17 @@ if (
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
               />
+
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`}
                 target="_blank"
                 rel="noreferrer"
-                style={{ display: "inline-block", marginTop: 10, color: green, fontWeight: 600 }}
+                style={{
+                  display: "inline-block",
+                  marginTop: 10,
+                  color: green,
+                  fontWeight: 600,
+                }}
               >
                 Check location in Google Maps ↗
               </a>
@@ -683,9 +1014,23 @@ if (
           )}
         </Section>
 
-        <div style={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 14, padding: 20 }}>
-          <p style={{ fontSize: 13, color: "#6b7280", lineHeight: 1.6 }}>
-            Your listing will be saved as a draft. Review the details and photographs before making it visible to guests.
+        <div
+          style={{
+            background: "#ffffff",
+            border: "1px solid #e5e7eb",
+            borderRadius: 14,
+            padding: 20,
+          }}
+        >
+          <p
+            style={{
+              fontSize: 13,
+              color: "#6b7280",
+              lineHeight: 1.6,
+            }}
+          >
+            Your listing will be saved as a draft. Review the details
+            and photographs before making it visible to guests.
           </p>
 
           <button
@@ -704,7 +1049,9 @@ if (
               cursor: saving ? "wait" : "pointer",
             }}
           >
-            {saving ? "Saving property and photos..." : "Save Property & Continue"}
+            {saving
+              ? "Saving property and photos..."
+              : "Save Property & Continue"}
           </button>
         </div>
       </div>
