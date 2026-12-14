@@ -6,6 +6,9 @@ import ReviewsList from "../components/ReviewsList";
 type Property = {
   id: string;
   owner_id: string;
+  membership_tier?: string | null;
+is_featured?: boolean;
+featured?: boolean;
   title: string;
   location?: string | null;
   description?: string | null;
@@ -29,7 +32,8 @@ type Property = {
   wheelchair_friendly?: boolean;
   holiday_types?: string[] | null;
   features?: string[] | null;
-  equine_facilities?: string[] | null;
+  
+equine_facilities?: string[] | null;
 };
 
 type PropertyExtra = {
