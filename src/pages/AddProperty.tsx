@@ -5,6 +5,23 @@ import { supabase } from "../lib/supabase";
 
 const green = "#14532d";
 
+const requiredPropertyDocuments = [
+  { type: "ownership_authority", label: "Proof of ownership or authority to let" },
+  { type: "public_liability_insurance", label: "Public liability insurance" },
+  { type: "holiday_let_insurance", label: "Holiday let insurance" },
+  { type: "electrical_safety_eicr", label: "Electrical safety certificate (EICR)" },
+  { type: "fire_risk_assessment", label: "Fire risk assessment" },
+  { type: "smoke_co_alarm_evidence", label: "Smoke and carbon monoxide alarm evidence" },
+];
+
+const hotTubDocuments = [
+  { type: "hot_tub_water_testing", label: "Hot tub water testing and treatment records" },
+  { type: "hot_tub_maintenance", label: "Hot tub maintenance and servicing records" },
+  { type: "hot_tub_guest_instructions", label: "Hot tub safety instructions for guests" },
+  { type: "hot_tub_safety_evidence", label: "Hot tub safety evidence" },
+];
+
+
 const propertyTypeOptions = [
   "Thatched",
   "Cottage",
