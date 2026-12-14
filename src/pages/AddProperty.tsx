@@ -619,10 +619,28 @@ export default function AddProperty() {
             Add your holiday property
           </h1>
 
-          <p style={{ color: "#6b7280", lineHeight: 1.6, margin: 0 }}>
-            Tell guests what makes your property special. You can save
-            the listing as a draft before making it available to guests.
-          </p>
+       <p style={{ color: "#6b7280", lineHeight: 1.6, margin: 0 }}>
+  Tell guests what makes your property special. You can save your
+  property as a draft at any time.
+</p>
+
+<div style={{
+  background: "#fff7ed",
+  border: "1px solid #fed7aa",
+  borderRadius: 10,
+  padding: 16,
+  marginTop: 18,
+  color: "#9a3412",
+  lineHeight: 1.6
+}}>
+  <strong>Important: Compliance approval is required before publication.</strong>
+  <p style={{ margin: "6px 0 0" }}>
+    Your property will NOT go live on Static Holidays until all required
+    safety, insurance and ownership documents have been uploaded and
+    approved by our administration team. Saving your property does not
+    publish it.
+  </p>
+</div>
         </div>
 
         {message && (
