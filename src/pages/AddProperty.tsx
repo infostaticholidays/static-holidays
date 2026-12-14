@@ -21,7 +21,6 @@ const hotTubDocuments = [
   { type: "hot_tub_safety_evidence", label: "Hot tub safety evidence" },
 ];
 
-
 const propertyTypeOptions = [
   "Thatched",
   "Cottage",
@@ -241,11 +240,10 @@ export default function AddProperty() {
   const [fishingFacilities, setFishingFacilities] = useState<string[]>([]);
 
   const [photos, setPhotos] = useState<File[]>([]);
-  
-const [gasInstalled, setGasInstalled] = useState<boolean | null>(null);
-const [patApplicable, setPatApplicable] = useState<boolean | null>(null);
-const [documentFiles, setDocumentFiles] = useState<Record<string, File | null>>({});
-const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, string>>({});
+  const [gasInstalled, setGasInstalled] = useState<boolean | null>(null);
+  const [patApplicable, setPatApplicable] = useState<boolean | null>(null);
+  const [documentFiles, setDocumentFiles] = useState<Record<string, File | null>>({});
+  const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, string>>({});
 
   const [coverIndex, setCoverIndex] = useState(0);
 
@@ -256,6 +254,17 @@ const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, st
     () => photos.map((photo) => URL.createObjectURL(photo)),
     [photos]
   );
+
+  const documentsToShow = [
+    ...requiredPropertyDocuments,
+    ...(gasInstalled === true
+      ? [{ type: "gas_safety_certificate", label: "Gas safety certificate" }]
+      : []),
+    ...(patApplicable === true
+      ? [{ type: "pat_testing", label: "Portable appliance testing (PAT) records" }]
+      : []),
+    ...(features.includes("Hot tub") ? hotTubDocuments : []),
+  ];
 
   useEffect(() => {
     return () => {
@@ -307,6 +316,62 @@ const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, st
     });
   }
 
+  async function uploadPropertyDocuments(
+    userId: string,
+    propertyId: string
+  ) {
+    for (const document of documentsToShow) {
+      const file = documentFiles[document.type];
+
+      if (!file) continue;
+
+      if (file.size > 20 * 1024 * 1024) {
+        throw new Error(
+          `${document.label}: the selected file is larger than 20 MB. Your property has been saved as a draft.`
+        );
+      }
+
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const path = `${userId}/${propertyId}/${crypto.randomUUID()}-${safeName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("host-documents")
+        .upload(path, file, {
+          cacheControl: "3600",
+          upsert: false,
+          contentType: file.type || "application/octet-stream",
+        });
+
+      if (uploadError) {
+        throw new Error(
+          `DOCUMENT UPLOAD FAILED (${document.label}): ${uploadError.message}. Your property has been saved as a draft.`
+        );
+      }
+
+      const { error: recordError } = await supabase
+        .from("host_documents")
+        .insert({
+          host_id: userId,
+          property_id: propertyId,
+          document_type: document.type,
+          file_url: path,
+          status: "pending",
+          expiry_date: documentExpiryDates[document.type] || null,
+          reviewed_at: null,
+          reviewed_by: null,
+          notes: null,
+        });
+
+      if (recordError) {
+        await supabase.storage.from("host-documents").remove([path]);
+
+        throw new Error(
+          `DOCUMENT RECORD SAVE FAILED (${document.label}): ${recordError.message}. Your property has been saved as a draft.`
+        );
+      }
+    }
+  }
+
   async function submit() {
     if (saving) return;
 
@@ -322,11 +387,7 @@ const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, st
       return;
     }
 
-    if (
-      bedrooms < 1 ||
-      bathrooms < 1 ||
-      sleeps < 1
-    ) {
+    if (bedrooms < 1 || bathrooms < 1 || sleeps < 1) {
       setMessage("Bedrooms, bathrooms and guest capacity must be at least 1.");
       return;
     }
@@ -359,10 +420,7 @@ const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, st
       return;
     }
 
-    if (
-      !Number.isInteger(separateToilets) ||
-      separateToilets < 0
-    ) {
+    if (!Number.isInteger(separateToilets) || separateToilets < 0) {
       setMessage("Separate toilets must be zero or a positive whole number.");
       return;
     }
@@ -461,6 +519,9 @@ const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, st
         pool_type: poolType,
 
         has_hot_tub: features.includes("Hot tub"),
+        has_gas_supply: gasInstalled,
+        pat_testing_applicable: patApplicable,
+
         has_log_burner:
           features.includes("Log burner") ||
           features.includes("Open fire / wood burner"),
@@ -496,9 +557,7 @@ const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, st
         .single();
 
       if (propertyError) {
-        throw new Error(
-          `PROPERTY SAVE FAILED: ${propertyError.message}`
-        );
+        throw new Error(`PROPERTY SAVE FAILED: ${propertyError.message}`);
       }
 
       if (!property) {
@@ -528,11 +587,8 @@ const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, st
 
         for (let i = 0; i < uploadOrder.length; i++) {
           const file = uploadOrder[i];
-
           const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-
-          const path =
-            `${user.id}/${property.id}/${crypto.randomUUID()}-${i}-${safeName}`;
+          const path = `${user.id}/${property.id}/${crypto.randomUUID()}-${i}-${safeName}`;
 
           const { error: uploadError } = await supabase.storage
             .from("property-images")
@@ -599,6 +655,8 @@ const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, st
         }
       }
 
+      await uploadPropertyDocuments(user.id, property.id);
+
       navigate(`/property-extras/${property.id}`);
     } catch (error) {
       console.error("ADD PROPERTY ERROR:", error);
@@ -642,28 +700,30 @@ const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, st
             Add your holiday property
           </h1>
 
-       <p style={{ color: "#6b7280", lineHeight: 1.6, margin: 0 }}>
-  Tell guests what makes your property special. You can save your
-  property as a draft at any time.
-</p>
+          <p style={{ color: "#6b7280", lineHeight: 1.6, margin: 0 }}>
+            Tell guests what makes your property special. You can save your
+            property as a draft at any time.
+          </p>
 
-<div style={{
-  background: "#fff7ed",
-  border: "1px solid #fed7aa",
-  borderRadius: 10,
-  padding: 16,
-  marginTop: 18,
-  color: "#9a3412",
-  lineHeight: 1.6
-}}>
-  <strong>Important: Compliance approval is required before publication.</strong>
-  <p style={{ margin: "6px 0 0" }}>
-    Your property will NOT go live on Static Holidays until all required
-    safety, insurance and ownership documents have been uploaded and
-    approved by our administration team. Saving your property does not
-    publish it.
-  </p>
-</div>
+          <div
+            style={{
+              background: "#fff7ed",
+              border: "1px solid #fed7aa",
+              borderRadius: 10,
+              padding: 16,
+              marginTop: 18,
+              color: "#9a3412",
+              lineHeight: 1.6,
+            }}
+          >
+            <strong>Important: Compliance approval is required before publication.</strong>
+            <p style={{ margin: "6px 0 0" }}>
+              Your property will NOT go live on Static Holidays until all
+              required safety, insurance and ownership documents have been
+              uploaded and approved by our administration team. Saving your
+              property does not publish it.
+            </p>
+          </div>
         </div>
 
         {message && (
@@ -1036,7 +1096,141 @@ const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, st
         </Section>
 
         <Section
-          title="9. Property location"
+          title="9. Safety and compliance documents"
+          description="You can save your property as a draft without uploading these today. Required documents must be uploaded and approved before your property can go live."
+        >
+          <div style={{ marginBottom: 22 }}>
+            <p style={labelStyle}>Does the property have a gas supply?</p>
+            <div style={{ display: "flex", gap: 24 }}>
+              <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input
+                  type="radio"
+                  name="gasInstalled"
+                  checked={gasInstalled === true}
+                  onChange={() => setGasInstalled(true)}
+                />
+                Yes
+              </label>
+              <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input
+                  type="radio"
+                  name="gasInstalled"
+                  checked={gasInstalled === false}
+                  onChange={() => setGasInstalled(false)}
+                />
+                No
+              </label>
+            </div>
+          </div>
+
+          <div style={{ marginBottom: 24 }}>
+            <p style={labelStyle}>Does the property require PAT testing?</p>
+            <div style={{ display: "flex", gap: 24 }}>
+              <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input
+                  type="radio"
+                  name="patApplicable"
+                  checked={patApplicable === true}
+                  onChange={() => setPatApplicable(true)}
+                />
+                Yes
+              </label>
+              <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input
+                  type="radio"
+                  name="patApplicable"
+                  checked={patApplicable === false}
+                  onChange={() => setPatApplicable(false)}
+                />
+                No
+              </label>
+            </div>
+          </div>
+
+          <div
+            style={{
+              background: "#f9fafb",
+              border: "1px solid #e5e7eb",
+              borderRadius: 9,
+              padding: 14,
+              marginBottom: 20,
+              fontSize: 13,
+              color: "#4b5563",
+            }}
+          >
+            Upload the documents you already have. You can leave any of these
+            blank and save your property as a draft. You will need to complete
+            the required documents before submitting for approval.
+          </div>
+
+          {documentsToShow.map((document) => (
+            <div
+              key={document.type}
+              style={{
+                border: "1px solid #e5e7eb",
+                borderRadius: 10,
+                padding: 16,
+                marginBottom: 14,
+              }}
+            >
+              <label style={labelStyle}>{document.label}</label>
+
+              <input
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png,.webp"
+                onChange={(event) =>
+                  setDocumentFiles((current) => ({
+                    ...current,
+                    [document.type]: event.target.files?.[0] ?? null,
+                  }))
+                }
+                style={{ display: "block", width: "100%", fontSize: 13 }}
+              />
+
+              {documentFiles[document.type] && (
+                <p
+                  style={{
+                    color: "#166534",
+                    fontSize: 13,
+                    margin: "8px 0",
+                    overflowWrap: "anywhere",
+                  }}
+                >
+                  Selected: {documentFiles[document.type]?.name}
+                </p>
+              )}
+
+              <label
+                style={{
+                  display: "block",
+                  fontSize: 13,
+                  color: "#4b5563",
+                  marginTop: 12,
+                }}
+              >
+                Expiry date, if applicable
+                <input
+                  type="date"
+                  value={documentExpiryDates[document.type] ?? ""}
+                  onChange={(event) =>
+                    setDocumentExpiryDates((current) => ({
+                      ...current,
+                      [document.type]: event.target.value,
+                    }))
+                  }
+                  style={{
+                    ...inputStyle,
+                    marginTop: 6,
+                    maxWidth: 300,
+                  }}
+                />
+              </label>
+            </div>
+          ))}
+        </Section>
+
+        <Section
+          title="10. Property location"
           description="Enter the address or nearest town. Guests should only see the exact address if you choose to publish it."
         >
           <label style={labelStyle}>Address, town or postcode *</label>
@@ -1091,8 +1285,9 @@ const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, st
               lineHeight: 1.6,
             }}
           >
-            Your listing will be saved as a draft. You can review the details
-            and photographs before submitting it for approval.
+            Your listing will be saved as a draft. Documents you upload will
+            be sent for administrator review. Your property cannot go live
+            until the required documents and the property itself are approved.
           </p>
 
           <button
@@ -1111,10 +1306,11 @@ const [documentExpiryDates, setDocumentExpiryDates] = useState<Record<string, st
               cursor: saving ? "wait" : "pointer",
             }}
           >
-            {saving ? "Saving property and photos..." : "Save Property & Continue"}
+            {saving ? "Saving property, photos and documents..." : "Save Property & Continue"}
           </button>
         </div>
       </div>
     </div>
   );
 }
+
