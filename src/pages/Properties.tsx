@@ -13,7 +13,7 @@ type Property = {
   address?: string | null;
   postcode?: string | null;
   price_per_night?: number | null;
-  nightly_price?: number | null;
+
   images?: string | null;
   cover_image_url?: string | null;
   featured?: boolean | null;
