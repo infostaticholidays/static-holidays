@@ -17,15 +17,23 @@ type Property = {
   cover_image_url?: string | null;
   featured?: boolean | null;
   has_pool?: boolean;
+  pool_type?: string | null;
   pet_friendly?: boolean;
   has_hot_tub?: boolean;
+  has_log_burner?: boolean;
+  has_garden?: boolean;
   sea_view?: boolean;
   parking?: boolean;
   wifi?: boolean;
   family_friendly?: boolean;
+  equine_friendly?: boolean;
   sleeps?: number | null;
   features?: string[];
   holiday_types?: string[];
+  property_types?: string[];
+  property_type?: string | null;
+  equine_facilities?: string[];
+  fishing_facilities?: string[];
   is_published?: boolean;
   status?: string;
 };
@@ -36,50 +44,120 @@ type Promotion = {
   expires_at: string;
 };
 
-const featureOptions = [
-  "dogs welcome",
-  "cottages",
-  "log burner",
-  "hot tub",
-  "swimming pool",
-  "garden",
-  "parking",
-  "wi-fi",
-  "sea view",
-  "wheelchair accessible",
-  "bbq",
-  "fire pit",
-  "cot and highchair",
-  "enclosed garden",
-  "private outdoor space",
-  "games room",
-  "ev charging",
-  "rural location",
-  "equine facilities",
+const propertyTypeOptions = [
+  "Thatched",
+  "Cottage",
+  "Static caravan",
+  "Farm stay",
+  "Campground",
+  "Hotel",
+  "Holiday park",
+  "Log cabin",
+  "Apartment",
+  "Equine accommodation",
+  "Bed & breakfast",
 ];
 
-const featureSlugs: Record<string, string> = {
-  "dogs welcome": "dog-friendly",
-  cottages: "cottages",
-  "hot tub": "hot-tub",
-  "equine facilities": "equine",
-};
+const facilityOptions = [
+  "Dogs welcome",
+  "Log burner",
+  "Hot tub",
+  "Swimming pool",
+  "Garden",
+  "Parking",
+  "Wi-Fi",
+  "Sea view",
+  "Wheelchair accessible",
+  "BBQ",
+  "Fire pit",
+  "Cot and highchair",
+  "Enclosed garden",
+  "Private outdoor space",
+  "Games room",
+  "EV charging",
+  "Rural location",
+];
 
-const slugToFeature: Record<string, string> = {
-  "dog-friendly": "dogs welcome",
-  cottages: "cottages",
-  "hot-tub": "hot tub",
-  equine: "equine facilities",
-};
+const holidayOptions = [
+  "Romantic breaks",
+  "Group friendly",
+  "Pet friendly",
+  "Family holidays",
+  "Equine holidays",
+  "Walking holidays",
+  "Cycling holidays",
+  "Fishing holidays",
+  "Accessible holidays",
+  "Couples",
+  "Luxury breaks",
+  "Long stays",
+  "Countryside escapes",
+  "Coastal holidays",
+];
+
+const equineOptions = [
+  "On-site stabling",
+  "Paddocks",
+  "Horse grazing",
+  "Horse trailer parking",
+  "Horse washing area",
+  "Direct access to riding trails",
+  "Nearby riding facilities",
+  "Nearby livery yard",
+];
+
+const fishingOptions = [
+  "Fishing onsite or nearby",
+];
+
+const filterGroups = [
+  { title: "Property types", options: propertyTypeOptions },
+  { title: "Facilities", options: facilityOptions },
+  { title: "Holiday types", options: holidayOptions },
+  { title: "Equine facilities", options: equineOptions },
+  { title: "Fishing facilities", options: fishingOptions },
+];
+
+const featureOptions = filterGroups.flatMap((group) => group.options);
 
 function normalise(value: string) {
-  return value.toLowerCase().replace(/[_-]+/g, " ").trim();
+  return value
+    .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function getSlugFromFeature(feature: string) {
+  return normalise(feature).replace(/\s+/g, "-");
+}
+
+function getFeatureFromSlug(slug: string) {
+  const normalisedSlug = normalise(slug);
+
+  return (
+    featureOptions.find(
+      (option) => normalise(option) === normalisedSlug
+    ) ?? normalisedSlug
+  );
 }
 
 function getStoredFeatures(property: Property): string[] {
   return [
     ...(Array.isArray(property.features) ? property.features : []),
-    ...(Array.isArray(property.holiday_types) ? property.holiday_types : []),
+    ...(Array.isArray(property.holiday_types)
+      ? property.holiday_types
+      : []),
+    ...(Array.isArray(property.property_types)
+      ? property.property_types
+      : []),
+    ...(Array.isArray(property.equine_facilities)
+      ? property.equine_facilities
+      : []),
+    ...(Array.isArray(property.fishing_facilities)
+      ? property.fishing_facilities
+      : []),
+    ...(property.property_type ? [property.property_type] : []),
   ].map(normalise);
 }
 
@@ -89,27 +167,68 @@ function matchesPropertyFeature(
 ): boolean {
   const flags: Record<string, boolean | undefined> = {
     "dogs welcome": property.pet_friendly,
+    "pet friendly": property.pet_friendly,
     "hot tub": property.has_hot_tub,
     "swimming pool": property.has_pool,
     "sea view": property.sea_view,
     parking: property.parking,
     "wi-fi": property.wifi,
+    "log burner": property.has_log_burner,
+    garden: property.has_garden,
+    "equine facilities": property.equine_friendly,
   };
 
-  if (flags[feature] === true) return true;
+  if (flags[normalise(feature)] === true) {
+    return true;
+  }
 
   const aliases: Record<string, string[]> = {
     "dogs welcome": [
       "dogs welcome",
       "dog friendly",
+      "dog-friendly",
       "pet friendly",
       "pets welcome",
       "dogs allowed",
     ],
-    cottages: ["cottage", "cottages", "holiday cottage", "country cottage"],
-    "log burner": ["log burner", "wood burner"],
+    "pet friendly": [
+      "pet friendly",
+      "dog friendly",
+      "dogs welcome",
+      "pets welcome",
+    ],
+    thatched: ["thatched"],
+    cottage: ["cottage", "cottages", "holiday cottage", "country cottage"],
+    "static caravan": ["static caravan", "caravan"],
+    "farm stay": ["farm stay", "farmhouse", "farm"],
+    campground: ["campground", "campsite", "camping"],
+    hotel: ["hotel"],
+    "holiday park": ["holiday park"],
+    "log cabin": ["log cabin", "cabin", "lodge"],
+    apartment: ["apartment", "flat"],
+    "equine accommodation": [
+      "equine accommodation",
+      "horse accommodation",
+      "equestrian accommodation",
+    ],
+    "bed & breakfast": [
+      "bed & breakfast",
+      "bed and breakfast",
+      "b&b",
+    ],
+    "log burner": [
+      "log burner",
+      "wood burner",
+      "open fire",
+      "open fire / wood burner",
+    ],
     "hot tub": ["hot tub", "jacuzzi"],
-    "swimming pool": ["swimming pool", "pool"],
+    "swimming pool": [
+      "swimming pool",
+      "indoor swimming pool",
+      "outdoor swimming pool",
+      "pool",
+    ],
     garden: ["garden"],
     parking: ["parking"],
     "wi-fi": ["wi-fi", "wifi", "wi fi"],
@@ -117,38 +236,80 @@ function matchesPropertyFeature(
     "wheelchair accessible": [
       "wheelchair accessible",
       "wheelchair access",
+      "accessible",
     ],
     bbq: ["bbq", "barbecue"],
     "fire pit": ["fire pit"],
-    "cot and highchair": ["cot and highchair", "cot", "highchair"],
+    "cot and highchair": [
+      "cot and highchair",
+      "cot / highchair",
+      "cot",
+      "highchair",
+    ],
     "enclosed garden": ["enclosed garden"],
-    "private outdoor space": ["private outdoor space", "private patio"],
+    "private outdoor space": [
+      "private outdoor space",
+      "private patio",
+      "private garden",
+    ],
     "games room": ["games room", "game room"],
-    "ev charging": ["ev charging", "electric vehicle charging"],
-    "rural location": ["rural location", "countryside"],
-    "equine facilities": [
-      "equine facilities",
-      "equine friendly",
-      "horse friendly",
-      "equestrian",
-      "stables",
+    "ev charging": [
+      "ev charging",
+      "electric vehicle charging",
+    ],
+    "rural location": [
+      "rural location",
+      "countryside",
+      "rural",
+    ],
+    "romantic breaks": ["romantic breaks", "romantic"],
+    "group friendly": ["group friendly", "groups"],
+    "family holidays": ["family holidays", "family friendly"],
+    "equine holidays": ["equine holidays", "horse holidays"],
+    "walking holidays": ["walking holidays", "walking"],
+    "cycling holidays": ["cycling holidays", "cycling"],
+    "fishing holidays": ["fishing holidays", "fishing"],
+    "accessible holidays": [
+      "accessible holidays",
+      "accessible",
+    ],
+    couples: ["couples"],
+    "luxury breaks": ["luxury breaks", "luxury"],
+    "long stays": ["long stays", "long stay"],
+    "countryside escapes": [
+      "countryside escapes",
+      "countryside",
+    ],
+    "coastal holidays": ["coastal holidays", "coastal"],
+    "on-site stabling": ["on-site stabling", "onsite stabling", "stabling", "stables"],
+    paddocks: ["paddocks", "paddock"],
+    "horse grazing": ["horse grazing", "grazing"],
+    "horse trailer parking": ["horse trailer parking", "trailer parking"],
+    "horse washing area": ["horse washing area", "horse wash"],
+    "direct access to riding trails": [
+      "direct access to riding trails",
+      "riding trails",
+    ],
+    "nearby riding facilities": [
+      "nearby riding facilities",
+      "riding facilities",
+    ],
+    "nearby livery yard": ["nearby livery yard", "livery yard"],
+    "fishing onsite or nearby": [
+      "fishing onsite or nearby",
+      "fishing on site",
+      "fishing nearby",
+      "fishing",
     ],
   };
 
   const storedFeatures = getStoredFeatures(property);
-  const possibleMatches = aliases[feature] ?? [feature];
+  const possibleMatches =
+    aliases[normalise(feature)] ?? [normalise(feature)];
 
   return possibleMatches.some((alias) =>
     storedFeatures.includes(normalise(alias))
   );
-}
-
-function getFeatureFromSlug(slug: string): string {
-  return slugToFeature[normalise(slug)] ?? normalise(slug);
-}
-
-function getSlugFromFeature(feature: string): string {
-  return featureSlugs[feature] ?? feature.replace(/\s+/g, "-");
 }
 
 function getSearchText(property: Property): string {
@@ -197,11 +358,13 @@ export default function Properties() {
 
     const featureParams = [
       ...params.getAll("feature"),
-      ...params.getAll("features").flatMap((value) => value.split(",")),
+      ...params
+        .getAll("features")
+        .flatMap((value) => value.split(",")),
     ];
 
     const features = featureParams
-      .map((value) => getFeatureFromSlug(value))
+      .map(getFeatureFromSlug)
       .filter((value) => featureOptions.includes(value));
 
     setSelectedFeatures([...new Set(features)]);
@@ -226,11 +389,16 @@ export default function Properties() {
         } = await supabase.auth.getUser();
 
         if (userError || !user) {
-          console.error("Could not identify the logged-in owner:", userError);
+          console.error(
+            "Could not identify the logged-in owner:",
+            userError
+          );
+
           if (active) {
             setProperties([]);
             setLoading(false);
           }
+
           return;
         }
 
@@ -250,9 +418,15 @@ export default function Properties() {
           "elite" | "super" | "host"
         >();
 
+        let promotedPropertyIds = new Set<string>();
+
         if (location.pathname !== "/my-properties") {
-          const { data: membershipData, error: membershipError } =
-            await supabase.rpc("get_public_property_membership_tiers");
+          const {
+            data: membershipData,
+            error: membershipError,
+          } = await supabase.rpc(
+            "get_public_property_membership_tiers"
+          );
 
           if (membershipError) {
             console.error(
@@ -267,13 +441,13 @@ export default function Properties() {
               );
             });
           }
-        }
 
-        let promotedPropertyIds = new Set<string>();
-
-        if (location.pathname !== "/my-properties") {
-          const { data: promotionData, error: promotionError } =
-            await supabase.rpc("get_public_active_property_promotions");
+          const {
+            data: promotionData,
+            error: promotionError,
+          } = await supabase.rpc(
+            "get_public_active_property_promotions"
+          );
 
           if (promotionError) {
             console.error(
@@ -281,7 +455,8 @@ export default function Properties() {
               promotionError
             );
           } else {
-            const activePromotions = (promotionData || []) as Promotion[];
+            const activePromotions =
+              (promotionData || []) as Promotion[];
 
             promotedPropertyIds = new Set(
               activePromotions
@@ -290,8 +465,10 @@ export default function Properties() {
                     promotion.property_id &&
                     promotion.starts_at &&
                     promotion.expires_at &&
-                    new Date(promotion.starts_at).getTime() <= Date.now() &&
-                    new Date(promotion.expires_at).getTime() > Date.now()
+                    new Date(promotion.starts_at).getTime() <=
+                      Date.now() &&
+                    new Date(promotion.expires_at).getTime() >
+                      Date.now()
                 )
                 .map((promotion) => promotion.property_id)
             );
@@ -334,7 +511,9 @@ export default function Properties() {
         setProperties(rankedProperties);
       }
 
-      setLoading(false);
+      if (active) {
+        setLoading(false);
+      }
     }
 
     fetchProperties();
@@ -378,7 +557,10 @@ export default function Properties() {
 
     const params = new URLSearchParams();
 
-    if (search.trim()) params.set("destination", search.trim());
+    if (search.trim()) {
+      params.set("destination", search.trim());
+    }
+
     if (checkIn) params.set("checkIn", checkIn);
     if (checkOut) params.set("checkOut", checkOut);
 
@@ -496,7 +678,8 @@ export default function Properties() {
         style={{
           padding: "54px 24px 40px",
           textAlign: "center",
-          background: "linear-gradient(180deg, #eff8f0 0%, #ffffff 100%)",
+          background:
+            "linear-gradient(180deg, #eff8f0 0%, #ffffff 100%)",
         }}
       >
         <p
@@ -532,8 +715,8 @@ export default function Properties() {
             fontSize: "17px",
           }}
         >
-          Discover welcoming holiday homes, coastal escapes, caravans and
-          lodges for your next UK getaway.
+          Discover welcoming holiday homes, coastal escapes, caravans
+          and lodges for your next UK getaway.
         </p>
 
         <form
@@ -729,10 +912,20 @@ export default function Properties() {
                     }}
                   >
                     <div>
-                      <strong style={{ display: "block", color: "#153e2a" }}>
+                      <strong
+                        style={{
+                          display: "block",
+                          color: "#153e2a",
+                        }}
+                      >
                         {guest.label}
                       </strong>
-                      <span style={{ fontSize: "12px", color: "#718078" }}>
+                      <span
+                        style={{
+                          fontSize: "12px",
+                          color: "#718078",
+                        }}
+                      >
                         {guest.description}
                       </span>
                     </div>
@@ -765,7 +958,12 @@ export default function Properties() {
                         −
                       </button>
 
-                      <strong style={{ minWidth: "15px", textAlign: "center" }}>
+                      <strong
+                        style={{
+                          minWidth: "15px",
+                          textAlign: "center",
+                        }}
+                      >
                         {guest.value}
                       </strong>
 
@@ -849,8 +1047,7 @@ export default function Properties() {
               cursor: "pointer",
             }}
           >
-            More filters{" "}
-            {activeFilterCount > 0 ? `(${activeFilterCount})` : ""}{" "}
+            More filters {activeFilterCount > 0 ? `(${activeFilterCount})` : ""}{" "}
             {showFilters ? "▲" : "▼"}
           </button>
 
@@ -858,50 +1055,90 @@ export default function Properties() {
             <div
               style={{
                 marginTop: "12px",
-                padding: "20px",
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                gap: "16px",
+                padding: "22px",
+                display: "flex",
+                flexDirection: "column",
+                gap: "24px",
                 background: "#ffffff",
                 border: "1px solid #e1e9e2",
                 borderRadius: "14px",
                 textAlign: "left",
               }}
             >
-              {featureOptions.map((feature) => (
-                <label
-                  key={feature}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "9px",
-                    color: "#315d43",
-                    cursor: "pointer",
-                    textTransform: "capitalize",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedFeatures.includes(feature)}
-                    onChange={(event) =>
-                      toggleFeature(feature, event.target.checked)
-                    }
-                  />
-                  {feature}
-                </label>
+              {filterGroups.map((group) => (
+                <div key={group.title}>
+                  <h3
+                    style={{
+                      margin: "0 0 13px",
+                      color: "#153e2a",
+                      fontSize: "16px",
+                    }}
+                  >
+                    {group.title}
+                  </h3>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fit, minmax(180px, 1fr))",
+                      gap: "10px",
+                    }}
+                  >
+                    {group.options.map((option) => {
+                      const selected =
+                        selectedFeatures.includes(option);
+
+                      return (
+                        <label
+                          key={option}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "10px",
+                            padding: "11px 13px",
+                            border: selected
+                              ? "1px solid #17643b"
+                              : "1px solid #e1e9e2",
+                            borderRadius: "9px",
+                            background: selected
+                              ? "#edf7ef"
+                              : "#ffffff",
+                            color: "#315d43",
+                            cursor: "pointer",
+                            fontSize: "14px",
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={(event) =>
+                              toggleFeature(
+                                option,
+                                event.target.checked
+                              )
+                            }
+                          />
+                          {option}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
               ))}
 
               <button
                 type="button"
                 onClick={clearFilters}
                 style={{
-                  padding: "10px",
+                  padding: "12px 18px",
                   border: "1px solid #dce7de",
                   borderRadius: "8px",
                   background: "#f8faf8",
                   color: "#17643b",
                   fontWeight: 700,
                   cursor: "pointer",
+                  alignSelf: "flex-start",
                 }}
               >
                 Clear all filters
@@ -940,6 +1177,7 @@ export default function Properties() {
             >
               FIND YOUR SOMEWHERE
             </p>
+
             <h2
               style={{
                 fontSize: "30px",
@@ -976,9 +1214,11 @@ export default function Properties() {
             <h3 style={{ color: "#153e2a" }}>
               No stays match those filters
             </h3>
+
             <p style={{ color: "#607166" }}>
               Try another destination or clear some filters.
             </p>
+
             <button
               onClick={clearFilters}
               style={{
@@ -1004,6 +1244,7 @@ export default function Properties() {
           >
             {filteredProperties.map((property) => {
               const id = String(property.id);
+
               const imageUrl =
                 property.cover_image_url ||
                 property.images?.split(",")[0]?.trim() ||
@@ -1114,6 +1355,7 @@ export default function Properties() {
                     </button>
 
                     <button
+                      type="button"
                       onClick={() => toggleFavorite(id)}
                       aria-pressed={favorites.includes(id)}
                       style={{
