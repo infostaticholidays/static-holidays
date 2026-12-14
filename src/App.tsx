@@ -100,6 +100,9 @@ export default function App() {
   element={<PropertyExtras />}
 />
 
+          <Route path="/host-payments" element={<HostPayments />} />
+<Route path="/host-earnings" element={<HostEarnings />} />
+
           {/* Promote Property */}
           <Route
             path="/promote-property"
