@@ -75,9 +75,7 @@ const equineOptions = [
   "Nearby livery yard",
 ];
 
-const fishingOptions = [
-  "Fishing onsite or nearby",
-];
+const fishingOptions = ["Fishing onsite or nearby"];
 
 const inputStyle = {
   width: "100%",
@@ -203,6 +201,7 @@ export default function AddProperty() {
   const [twinBedrooms, setTwinBedrooms] = useState(0);
   const [familyBedrooms, setFamilyBedrooms] = useState(0);
   const [bathrooms, setBathrooms] = useState(1);
+  const [ensuiteBathrooms, setEnsuiteBathrooms] = useState(0);
   const [separateToilets, setSeparateToilets] = useState(0);
   const [sleeps, setSleeps] = useState(2);
 
@@ -247,7 +246,10 @@ export default function AddProperty() {
     const selected = Array.from(files);
 
     const valid = selected.filter((file) => {
-      if (!file.type.startsWith("image/")) return false;
+      if (!file.type.startsWith("image/")) {
+        setMessage(`${file.name} is not a valid image.`);
+        return false;
+      }
 
       if (file.size > 10 * 1024 * 1024) {
         setMessage(`${file.name} is larger than 10 MB and was not added.`);
@@ -283,6 +285,8 @@ export default function AddProperty() {
   }
 
   async function submit() {
+    if (saving) return;
+
     setMessage("");
 
     if (!name.trim() || !location.trim() || !description.trim()) {
@@ -295,8 +299,48 @@ export default function AddProperty() {
       return;
     }
 
-    if (bedrooms < 1 || bathrooms < 1 || sleeps < 1) {
+    if (
+      bedrooms < 1 ||
+      bathrooms < 1 ||
+      sleeps < 1
+    ) {
       setMessage("Bedrooms, bathrooms and guest capacity must be at least 1.");
+      return;
+    }
+
+    if (
+      !Number.isInteger(ensuiteBathrooms) ||
+      ensuiteBathrooms < 0 ||
+      ensuiteBathrooms > bedrooms
+    ) {
+      setMessage(
+        "Ensuite bathrooms must be between zero and the total number of bedrooms."
+      );
+      return;
+    }
+
+    const bedroomCounts = [
+      doubleBedrooms,
+      singleBedrooms,
+      twinBedrooms,
+      familyBedrooms,
+    ];
+
+    if (bedroomCounts.some((value) => !Number.isInteger(value) || value < 0)) {
+      setMessage("Bedroom counts must be zero or a positive whole number.");
+      return;
+    }
+
+    if (bedroomCounts.reduce((total, value) => total + value, 0) > bedrooms) {
+      setMessage("The bedroom type counts cannot exceed total bedrooms.");
+      return;
+    }
+
+    if (
+      !Number.isInteger(separateToilets) ||
+      separateToilets < 0
+    ) {
+      setMessage("Separate toilets must be zero or a positive whole number.");
       return;
     }
 
@@ -305,7 +349,7 @@ export default function AddProperty() {
     if (
       bookingDeposit.trim() === "" ||
       !Number.isFinite(depositAmount) ||
-      !Number.isInteger(depositAmount * 100) ||
+      Math.round(depositAmount * 100) !== depositAmount * 100 ||
       depositAmount < 1 ||
       depositAmount > 100
     ) {
@@ -339,13 +383,17 @@ export default function AddProperty() {
 
     setSaving(true);
 
+    let propertyId: string | null = null;
+
     try {
       const {
         data: { user },
         error: userError,
       } = await supabase.auth.getUser();
 
-      if (userError) throw userError;
+      if (userError) {
+        throw new Error(`LOGIN CHECK FAILED: ${userError.message}`);
+      }
 
       if (!user) {
         setMessage("Please log in before adding a property.");
@@ -355,65 +403,86 @@ export default function AddProperty() {
 
       const poolSelected = poolType !== "none";
 
+      const propertyData = {
+        owner_id: user.id,
+        title: name.trim(),
+        description: description.trim(),
+
+        property_type: propertyTypes[0],
+        property_types: propertyTypes,
+
+        holiday_park: holidayPark.trim() || null,
+        location: location.trim(),
+
+        bedrooms,
+        double_bedrooms: doubleBedrooms,
+        single_bedrooms: singleBedrooms,
+        twin_bedrooms: twinBedrooms,
+        family_bedrooms: familyBedrooms,
+
+        bathrooms,
+        ensuite_bathrooms: ensuiteBathrooms,
+        separate_toilets: separateToilets,
+        sleeps,
+
+        sea_distance_miles: optionalDistance(seaDistance),
+        pub_distance_miles: optionalDistance(pubDistance),
+        shop_distance_miles: optionalDistance(shopDistance),
+        sea_view: seaView,
+
+        pet_friendly: holidayTypes.includes("Pet friendly"),
+        family_friendly: holidayTypes.includes("Family holidays"),
+        equine_friendly: holidayTypes.includes("Equine holidays"),
+
+        has_pool: poolSelected,
+        pool_type: poolType,
+
+        has_hot_tub: features.includes("Hot tub"),
+        has_log_burner:
+          features.includes("Log burner") ||
+          features.includes("Open fire / wood burner"),
+
+        fireplace:
+          features.includes("Log burner") ||
+          features.includes("Open fire / wood burner"),
+
+        has_garden:
+          features.includes("Garden") ||
+          features.includes("Enclosed garden"),
+
+        wifi: features.includes("Wi-Fi"),
+        parking: features.includes("Parking"),
+        wheelchair_friendly: features.includes("Wheelchair accessible"),
+
+        entertainment: features.includes("Games room"),
+
+        holiday_types: holidayTypes,
+        features,
+        equine_facilities: equineFacilities,
+        fishing_facilities: fishingFacilities,
+
+        booking_deposit_amount: depositAmount,
+        status: "draft",
+        is_published: false,
+      };
+
       const { data: property, error: propertyError } = await supabase
         .from("properties")
-        .insert({
-          owner_id: user.id,
-          title: name.trim(),
-          description: description.trim(),
-
-          property_type: propertyTypes[0],
-          property_types: propertyTypes,
-
-          holiday_park: holidayPark.trim() || null,
-          location: location.trim(),
-
-          bedrooms,
-          double_bedrooms: doubleBedrooms,
-          single_bedrooms: singleBedrooms,
-          twin_bedrooms: twinBedrooms,
-          family_bedrooms: familyBedrooms,
-
-          bathrooms,
-          separate_toilets: separateToilets,
-          sleeps,
-
-          sea_distance_miles: optionalDistance(seaDistance),
-          pub_distance_miles: optionalDistance(pubDistance),
-          shop_distance_miles: optionalDistance(shopDistance),
-          sea_view: seaView,
-
-          pet_friendly: holidayTypes.includes("Pet friendly"),
-          family_friendly: holidayTypes.includes("Family holidays"),
-          equine_friendly: holidayTypes.includes("Equine holidays"),
-
-          has_pool: poolSelected,
-          pool_type: poolType,
-
-          has_hot_tub: features.includes("Hot tub"),
-          has_log_burner:
-            features.includes("Log burner") ||
-            features.includes("Open fire / wood burner"),
-          has_garden:
-            features.includes("Garden") ||
-            features.includes("Enclosed garden"),
-
-          wifi: features.includes("Wi-Fi"),
-          parking: features.includes("Parking"),
-          wheelchair_friendly: features.includes("Wheelchair accessible"),
-
-          holiday_types: holidayTypes,
-          features,
-          equine_facilities: equineFacilities,
-          fishing_facilities: fishingFacilities,
-
-          booking_deposit_amount: depositAmount,
-          status: "draft",
-        })
-        .select()
+        .insert(propertyData)
+        .select("id")
         .single();
 
-      if (propertyError) throw propertyError;
+      if (propertyError) {
+        throw new Error(
+          `PROPERTY SAVE FAILED: ${propertyError.message}`
+        );
+      }
+
+      if (!property) {
+        throw new Error("PROPERTY SAVE FAILED: No property record was returned.");
+      }
+
+      propertyId = property.id;
 
       if (photos.length > 0) {
         const orderedPhotos = [...photos];
@@ -423,7 +492,16 @@ export default function AddProperty() {
           ? [coverPhoto, ...orderedPhotos]
           : photos;
 
-        const photoRows = [];
+        const photoRows: {
+          property_id: string;
+          owner_id: string;
+          storage_path: string;
+          public_url: string;
+          is_cover: boolean;
+          position: number;
+        }[] = [];
+
+        const uploadedPaths: string[] = [];
 
         for (let i = 0; i < uploadOrder.length; i++) {
           const file = uploadOrder[i];
@@ -431,7 +509,7 @@ export default function AddProperty() {
           const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
 
           const path =
-            `${user.id}/${property.id}/${Date.now()}-${i}-${safeName}`;
+            `${user.id}/${property.id}/${crypto.randomUUID()}-${i}-${safeName}`;
 
           const { error: uploadError } = await supabase.storage
             .from("property-images")
@@ -442,10 +520,18 @@ export default function AddProperty() {
             });
 
           if (uploadError) {
+            if (uploadedPaths.length > 0) {
+              await supabase.storage
+                .from("property-images")
+                .remove(uploadedPaths);
+            }
+
             throw new Error(
-              `Property was saved, but photo "${file.name}" could not upload: ${uploadError.message}`
+              `PHOTO UPLOAD FAILED: ${file.name}. ${uploadError.message}. Your property has been saved as a draft.`
             );
           }
+
+          uploadedPaths.push(path);
 
           const { data: urlData } = supabase.storage
             .from("property-images")
@@ -466,8 +552,26 @@ export default function AddProperty() {
           .insert(photoRows);
 
         if (photoError) {
+          await supabase.storage
+            .from("property-images")
+            .remove(uploadedPaths);
+
           throw new Error(
-            `Property was saved, but its photo records could not be saved: ${photoError.message}`
+            `PHOTO RECORD SAVE FAILED: ${photoError.message}. Your property has been saved as a draft.`
+          );
+        }
+
+        const { error: coverError } = await supabase
+          .from("properties")
+          .update({
+            cover_image_url: photoRows[0].public_url,
+          })
+          .eq("id", property.id)
+          .eq("owner_id", user.id);
+
+        if (coverError) {
+          throw new Error(
+            `COVER PHOTO SAVE FAILED: ${coverError.message}. Your property and photo records have been saved as a draft.`
           );
         }
       }
@@ -476,10 +580,15 @@ export default function AddProperty() {
     } catch (error) {
       console.error("ADD PROPERTY ERROR:", error);
 
-      setMessage(
+      const errorMessage =
         error instanceof Error
           ? error.message
-          : "Something went wrong while saving your property."
+          : "Something went wrong while saving your property.";
+
+      setMessage(
+        propertyId
+          ? `${errorMessage} Property reference: ${propertyId}`
+          : errorMessage
       );
     } finally {
       setSaving(false);
@@ -565,7 +674,9 @@ export default function AddProperty() {
             </div>
 
             <div>
-              <label style={labelStyle}>Non-refundable booking deposit (£)</label>
+              <label style={labelStyle}>
+                Non-refundable booking deposit (£)
+              </label>
               <input
                 style={inputStyle}
                 type="number"
@@ -623,11 +734,12 @@ export default function AddProperty() {
               { label: "Twin bedrooms", value: twinBedrooms, set: setTwinBedrooms },
               { label: "Family bedrooms", value: familyBedrooms, set: setFamilyBedrooms },
               { label: "Bathrooms", value: bathrooms, set: setBathrooms },
+              { label: "Ensuite bathrooms", value: ensuiteBathrooms, set: setEnsuiteBathrooms },
               { label: "Separate toilets", value: separateToilets, set: setSeparateToilets },
               { label: "Sleeps", value: sleeps, set: setSleeps },
             ].map((item) => (
               <div key={item.label}>
-                <label style={labelStyle}>{item.label} *</label>
+                <label style={labelStyle}>{item.label}</label>
                 <input
                   style={inputStyle}
                   type="number"
@@ -938,8 +1050,8 @@ export default function AddProperty() {
               lineHeight: 1.6,
             }}
           >
-            Your listing will be saved as a draft. Review the details and
-            photographs before making it visible to guests.
+            Your listing will be saved as a draft. You can review the details
+            and photographs before submitting it for approval.
           </p>
 
           <button
