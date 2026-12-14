@@ -13,6 +13,10 @@ type Property = {
   submitted_for_review_at: string | null;
   admin_review_notes: string | null;
   has_hot_tub: boolean | null;
+  has_gas_supply: boolean | null;
+  pat_testing_applicable: boolean | null;
+  images: string | null;
+  cover_image_url: string | null;
 };
 
 type HostDocument = {
@@ -42,6 +46,41 @@ const DOCUMENT_LABELS: Record<string, string> = {
   hot_tub_safety_evidence: "Hot tub safety evidence",
 };
 
+function countPropertyPhotos(
+  images: string | null,
+  coverImage: string | null
+) {
+  const urls: string[] = [];
+
+  if (images) {
+    try {
+      const parsed = JSON.parse(images);
+
+      if (Array.isArray(parsed)) {
+        parsed.forEach((item) => {
+          if (typeof item === "string" && item.trim()) {
+            urls.push(item.trim());
+          } else if (item && typeof item.url === "string") {
+            urls.push(item.url.trim());
+          }
+        });
+      } else if (typeof parsed === "string" && parsed.trim()) {
+        urls.push(parsed.trim());
+      }
+    } catch {
+      images.split(/[\n,]/).forEach((item) => {
+        if (item.trim()) urls.push(item.trim());
+      });
+    }
+  }
+
+  if (coverImage?.trim()) {
+    urls.push(coverImage.trim());
+  }
+
+  return [...new Set(urls.filter(Boolean))].length;
+}
+
 export default function AdminPropertyApprovals() {
   const navigate = useNavigate();
 
@@ -59,7 +98,7 @@ export default function AdminPropertyApprovals() {
     const { data: propertyData, error: propertyError } = await supabase
       .from("properties")
       .select(
-        "id, owner_id, title, description, location, status, submitted_for_review_at, admin_review_notes, has_hot_tub"
+        "id, owner_id, title, description, location, status, submitted_for_review_at, admin_review_notes, has_hot_tub, has_gas_supply, pat_testing_applicable, images, cover_image_url"
       )
       .eq("status", "pending_review")
       .order("submitted_for_review_at", { ascending: true });
@@ -170,7 +209,7 @@ export default function AdminPropertyApprovals() {
     return documents.filter((document) => document.property_id === propertyId);
   }
 
-  function allDocumentsApproved(property: Property) {
+  function readinessIssues(property: Property) {
     const propertyDocs = documentsFor(property.id);
 
     const requiredTypes = [
@@ -182,54 +221,90 @@ export default function AdminPropertyApprovals() {
       "smoke_co_alarm_evidence",
     ];
 
-    const uploadedTypes = new Set(
-      propertyDocs
-        .filter((document) => document.status === "approved" && document.file_url)
-        .map((document) => document.document_type)
-    );
-
-    const missing = requiredTypes.filter((type) => !uploadedTypes.has(type));
-
-    if (missing.length > 0) return false;
-
-    if (
-      propertyDocs.some(
-        (document) =>
-          document.status === "pending" || document.status === "rejected"
-      )
-    ) {
-      return false;
+    if (property.has_gas_supply === true) {
+      requiredTypes.push("gas_safety");
     }
 
-    if (
-      propertyDocs.some(
-        (document) =>
-          document.expiry_date &&
-          new Date(document.expiry_date + "T23:59:59") < new Date() &&
-          document.status === "approved"
-      )
-    ) {
-      return false;
+    if (property.pat_testing_applicable === true) {
+      requiredTypes.push("pat_testing");
     }
 
     if (property.has_hot_tub) {
-      const hotTubTypes = [
+      requiredTypes.push(
         "hot_tub_water_testing",
         "hot_tub_maintenance",
         "hot_tub_guest_instructions",
-        "hot_tub_safety_evidence",
-      ];
-
-      if (hotTubTypes.some((type) => !uploadedTypes.has(type))) return false;
+        "hot_tub_safety_evidence"
+      );
     }
 
-    return true;
+    const issues: string[] = [];
+
+    const photoCount = countPropertyPhotos(
+      property.images,
+      property.cover_image_url
+    );
+
+    if (photoCount < 2) {
+      issues.push(
+        `At least two property photographs are required. Currently detected: ${photoCount}.`
+      );
+    }
+
+    if (property.has_gas_supply === null) {
+      issues.push("The host has not confirmed whether gas is installed.");
+    }
+
+    if (property.pat_testing_applicable === null) {
+      issues.push("The host has not confirmed whether PAT testing applies.");
+    }
+
+    for (const type of requiredTypes) {
+      const matchingDocuments = propertyDocs
+        .filter((document) => document.document_type === type)
+        .sort((a, b) => {
+          return (
+            new Date(b.uploaded_at || 0).getTime() -
+            new Date(a.uploaded_at || 0).getTime()
+          );
+        });
+
+      const latestDocument = matchingDocuments[0];
+      const label = DOCUMENT_LABELS[type] || type;
+
+      if (!latestDocument || !latestDocument.file_url) {
+        issues.push(`${label}: document not uploaded.`);
+        continue;
+      }
+
+      if (latestDocument.status !== "approved") {
+        if (latestDocument.status === "rejected") {
+          issues.push(`${label}: latest document was rejected.`);
+        } else {
+          issues.push(`${label}: awaiting administrator document approval.`);
+        }
+        continue;
+      }
+
+      if (
+        latestDocument.expiry_date &&
+        new Date(latestDocument.expiry_date + "T23:59:59") < new Date()
+      ) {
+        issues.push(`${label}: approved document has expired.`);
+      }
+    }
+
+    return issues;
+  }
+
+  function allDocumentsApproved(property: Property) {
+    return readinessIssues(property).length === 0;
   }
 
   async function publishProperty(property: Property) {
     if (!allDocumentsApproved(property)) {
       setError(
-        "This property cannot be published until all required documents have been uploaded and approved, with no expired approved documents."
+        "This property cannot be published until every applicable requirement has passed."
       );
       return;
     }
@@ -315,7 +390,11 @@ export default function AdminPropertyApprovals() {
   };
 
   if (checking) {
-    return <main className="approval-page"><p>Checking administrator access...</p></main>;
+    return (
+      <main className="approval-page">
+        <p>Checking administrator access...</p>
+      </main>
+    );
   }
 
   if (!isAdmin) {
@@ -360,6 +439,9 @@ export default function AdminPropertyApprovals() {
         .approval-empty { background: white; border: 1px solid #e0e8e3; border-radius: 15px; padding: 35px; text-align: center; color: #718078; }
         .approval-links { display: flex; gap: 16px; flex-wrap: wrap; margin: 15px 0 22px; font-size: 13px; }
         .approval-links a { color: #356c55; font-weight: 700; text-decoration: none; }
+        .approval-issues { background: #fff5df; color: #80551c; padding: 13px 17px; border-radius: 9px; font-size: 13px; line-height: 1.6; margin-top: 17px; }
+        .approval-ready { background: #eaf7ee; color: #256344; padding: 13px 17px; border-radius: 9px; font-size: 13px; margin-top: 17px; }
+        .approval-issues ul { margin: 8px 0 0; padding-left: 20px; }
         @media(max-width:600px) { .approval-page { padding: 18px 12px 35px; } .approval-panel { padding: 16px; } .approval-card { padding: 14px; } }
       `}</style>
 
@@ -368,7 +450,7 @@ export default function AdminPropertyApprovals() {
           <h1>Property approval centre</h1>
           <p>
             Review submitted holiday properties and their compliance documents.
-            Only approve a listing when the required documents have been checked.
+            Only approve a listing when all applicable requirements have passed.
           </p>
         </header>
 
@@ -387,10 +469,7 @@ export default function AdminPropertyApprovals() {
             {properties.length} property submission{properties.length === 1 ? "" : "s"} awaiting review.
             Use the existing Document Review page to approve or reject individual host documents.
           </p>
-          <button
-            className="approval-button"
-            onClick={loadSubmissions}
-          >
+          <button className="approval-button" onClick={loadSubmissions}>
             ↻ Refresh submissions
           </button>
         </section>
@@ -404,7 +483,12 @@ export default function AdminPropertyApprovals() {
 
         {properties.map((property) => {
           const propertyDocs = documentsFor(property.id);
-          const ready = allDocumentsApproved(property);
+          const issues = readinessIssues(property);
+          const ready = issues.length === 0;
+          const photoCount = countPropertyPhotos(
+            property.images,
+            property.cover_image_url
+          );
 
           return (
             <article className="approval-panel" key={property.id}>
@@ -412,7 +496,8 @@ export default function AdminPropertyApprovals() {
               <p className="approval-muted">
                 {property.location || "Location not provided"}<br />
                 Host account: {property.owner_id}<br />
-                Submitted: {dateLabel(property.submitted_for_review_at)}
+                Submitted: {dateLabel(property.submitted_for_review_at)}<br />
+                Property photographs detected: {photoCount}
               </p>
 
               {property.description && (
@@ -422,7 +507,9 @@ export default function AdminPropertyApprovals() {
               <h3 style={{ marginTop: 22 }}>Submitted documents</h3>
 
               {propertyDocs.length === 0 && (
-                <p className="approval-muted">No documents have been found for this property.</p>
+                <p className="approval-muted">
+                  No documents have been found for this property.
+                </p>
               )}
 
               {propertyDocs.map((document) => (
@@ -455,16 +542,25 @@ export default function AdminPropertyApprovals() {
                 </div>
               ))}
 
-              <div className="approval-alert" style={{
-                marginTop: 17,
-                marginBottom: 0,
-                background: ready ? "#eaf7ee" : "#fff5df",
-                color: ready ? "#256344" : "#926018",
-              }}>
-                {ready
-                  ? "All required documents are approved and appear ready for the final property review."
-                  : "This property is not ready to publish. Check the required documents and approve them in Document Review first. Gas and PAT requirements must also be checked."}
-              </div>
+              {ready ? (
+                <div className="approval-ready">
+                  All applicable document, expiry and photograph checks have passed.
+                  The property is ready for your final review.
+                </div>
+              ) : (
+                <div className="approval-issues">
+                  <strong>Items to resolve before publishing:</strong>
+                  <ul>
+                    {issues.map((issue, index) => (
+                      <li key={index}>{issue}</li>
+                    ))}
+                  </ul>
+                  <p>
+                    Use the Document Review page to approve or reject uploaded
+                    documents. The host can correct rejected items and resubmit.
+                  </p>
+                </div>
+              )}
 
               <div className="approval-actions">
                 <button
@@ -489,3 +585,4 @@ export default function AdminPropertyApprovals() {
     </main>
   );
 }
+
