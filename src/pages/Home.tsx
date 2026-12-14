@@ -535,28 +535,28 @@ function PropertyCard({ property }: { property: Property }) {
     }}
   />
 )}
-{!property.featured && property.membership_tier && (
-          <img
-            src={
-              property.membership_tier === "elite"
-                ? "/static-holidays-elite-host%20(1).png"
-                : property.membership_tier === "super"
-                ? "/static-holidays-super-host%20(1).png"
-                : "/static-holidays-host-free.png"
-            }
-            alt={`${property.membership_tier} membership badge`}
-            style={{
-              position: "absolute",
-              top: "10px",
-              right: "10px",
-              width: "105px",
-              height: "105px",
-              objectFit: "contain",
-              zIndex: 2,
-              pointerEvents: "none",
-            }}
-          />
-        )}
+{!property.featured &&
+  (property.membership_tier === "elite" ||
+    property.membership_tier === "super") && (
+    <img
+      src={
+        property.membership_tier === "elite"
+          ? "/static-holidays-elite-host%20(1).png"
+          : "/static-holidays-super-host%20(1).png"
+      }
+      alt={`${property.membership_tier} membership badge`}
+      style={{
+        position: "absolute",
+        top: "10px",
+        right: "10px",
+        width: "105px",
+        height: "105px",
+        objectFit: "contain",
+        zIndex: 2,
+        pointerEvents: "none",
+      }}
+    />
+  )}
       </div>
 
       <div className="sh-property-info">
