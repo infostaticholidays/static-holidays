@@ -870,19 +870,39 @@ const averageRating =
               value: previousTrips.length,
             },
           ].map((item) => (
-          <div
+      <div
   key={item.label}
   onClick={() => {
-    if (item.label === "Past trips") {
-      window.location.href = "/past-stays";
+    if (item.label === "Saved stays") {
+      document.getElementById("saved-stays")?.scrollIntoView({ behavior: "smooth" });
+    } else if (item.label === "Upcoming trip") {
+      document.getElementById("upcoming-trips")?.scrollIntoView({ behavior: "smooth" });
+    } else if (item.label === "Reviews") {
+      document.getElementById("my-reviews")?.scrollIntoView({ behavior: "smooth" });
+    } else if (item.label === "Past trips") {
+      navigate("/past-stays");
     }
   }}
-  role={item.label === "Past trips" ? "link" : undefined}
-  tabIndex={item.label === "Past trips" ? 0 : undefined}
+  role="button"
+  tabIndex={0}
+  onKeyDown={(e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (item.label === "Saved stays") {
+        document.getElementById("saved-stays")?.scrollIntoView({ behavior: "smooth" });
+      } else if (item.label === "Upcoming trip") {
+        document.getElementById("upcoming-trips")?.scrollIntoView({ behavior: "smooth" });
+      } else if (item.label === "Reviews") {
+        document.getElementById("my-reviews")?.scrollIntoView({ behavior: "smooth" });
+      } else if (item.label === "Past trips") {
+        navigate("/past-stays");
+      }
+    }
+  }}
   style={{
     ...cardStyle,
     padding: "20px 18px",
-    cursor: item.label === "Past trips" ? "pointer" : "default",
+    cursor: "pointer",
   }}
 >
               <div
