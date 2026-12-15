@@ -37,7 +37,8 @@ export default function AdminDocumentReview() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loadingDocs, setLoadingDocs] = useState(false);
-
+const [expiryDates, setExpiryDates] = useState<Record<string, string>>({});
+const [savingExpiryId, setSavingExpiryId] = useState<string | null>(null);
   const loadDocuments = useCallback(async () => {
     setLoadingDocs(true);
     setError("");
