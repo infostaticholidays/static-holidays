@@ -1156,7 +1156,7 @@ const averageRating =
 
      
         {/* FAVOURITE PROPERTIES */}
-        <section style={{ marginBottom: 28 }}>
+        <section id="saved-stays" style={{ marginBottom: 28, scrollMarginTop: 25 }}>
           <div
             style={{
               display: "flex",
