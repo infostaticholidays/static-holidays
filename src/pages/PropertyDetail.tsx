@@ -671,7 +671,34 @@ const bookingTotal = stayPriceInfo.total + selectedExtrasTotal;
       showError("Please select check-in and check-out dates.");
       return;
     }
+const totalGuests = adults + children;
 
+if (adults < 1 || children < 0 || infants < 0) {
+  showError("Please enter valid guest numbers.");
+  return;
+}
+
+if (property.sleeps != null && totalGuests > property.sleeps) {
+  showError(`This property accommodates up to ${property.sleeps} guests, excluding infants.`);
+  return;
+}
+
+if (dogs > 0 && !dogBreeds.trim()) {
+  showError("Please enter the breed or breeds of your dogs.");
+  return;
+}
+
+if (otherPets > 0 && !otherPetTypes.trim()) {
+  showError("Please tell us what other pets you are bringing.");
+  return;
+}
+
+if (!property.pet_friendly && (dogs > 0 || otherPets > 0)) {
+  showError("This property is not listed as pet friendly.");
+  return;
+}
+
+    
     const nights = countNights(startDate, endDate);
 
     if (startDate < today() || nights <= 0) {
