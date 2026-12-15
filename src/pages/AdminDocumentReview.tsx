@@ -160,6 +160,32 @@ const [savingExpiryId, setSavingExpiryId] = useState<string | null>(null);
     doc: GuestDocument,
     decision: "approved" | "rejected"
   ) {
+    async function saveExpiryDate(doc: HostDocument) {
+  const expiryDate = expiryDates[doc.id] ?? doc.expiry_date ?? "";
+
+  setSavingExpiryId(doc.id);
+  setError("");
+  setMessage("");
+
+  const { error: updateError } = await supabase
+    .from("host_documents")
+    .update({ expiry_date: expiryDate || null })
+    .eq("id", doc.id);
+
+  if (updateError) {
+    setError(`Could not save expiry date: ${updateError.message}`);
+  } else {
+    setMessage("Document expiry date saved.");
+    await loadDocuments();
+  }
+
+  setSavingExpiryId(null);
+}
+
+async function reviewHost(
+  doc: HostDocument,
+  decision: "approved" | "rejected"
+) {
     const notes = window.prompt(
       decision === "approved"
         ? "Optional review notes:"
