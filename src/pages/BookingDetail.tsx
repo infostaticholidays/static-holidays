@@ -514,6 +514,68 @@ setGuestProfile(
     ))
   )}
 </section>
+        <section
+  style={{
+    background: "#fff",
+    border: "1px solid #e7ebf0",
+    borderRadius: 16,
+    padding: 24,
+    marginBottom: 20,
+  }}
+>
+  <h2 style={{ marginTop: 0 }}>Who's coming?</h2>
+
+  <div
+    style={{
+      display: "grid",
+      gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+      gap: 12,
+    }}
+  >
+    {[
+      { label: "Adults", value: booking.adults ?? 1 },
+      { label: "Children", value: booking.children ?? 0 },
+      { label: "Infants", value: booking.infants ?? 0 },
+      { label: "Dogs", value: booking.dogs ?? 0 },
+      { label: "Other pets", value: booking.other_pets ?? 0 },
+    ].map((item) => (
+      <div
+        key={item.label}
+        style={{
+          background: "#f8fafc",
+          padding: 16,
+          borderRadius: 10,
+        }}
+      >
+        <p style={{ color: "#64748b", fontSize: 12, margin: "0 0 8px" }}>
+          {item.label}
+        </p>
+        <strong style={{ fontSize: 22 }}>{item.value}</strong>
+      </div>
+    ))}
+  </div>
+
+  {(booking.dogs ?? 0) > 0 && (
+    <p>
+      <strong>Dog breed(s): </strong>
+      {booking.dog_breeds || "Not specified"}
+    </p>
+  )}
+
+  {(booking.other_pets ?? 0) > 0 && (
+    <p>
+      <strong>Other pet type(s): </strong>
+      {booking.other_pet_types || "Not specified"}
+    </p>
+  )}
+
+  <div style={{ background: "#f8fafc", padding: 16, borderRadius: 10, marginTop: 16 }}>
+    <strong>Pet notes</strong>
+    <p style={{ marginBottom: 0, color: "#475569", whiteSpace: "pre-wrap" }}>
+      {booking.pet_notes?.trim() || "No additional pet notes."}
+    </p>
+  </div>
+</section>
 <section
   style={{
     background: "#fff",
