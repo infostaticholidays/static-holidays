@@ -190,6 +190,14 @@ export default function PropertyDetail() {
   const [propertyExtras, setPropertyExtras] = useState<PropertyExtra[]>([]);
 const [extrasLoading, setExtrasLoading] = useState(true);
   const [selectedExtraIds, setSelectedExtraIds] = useState<string[]>([]);
+  const [adults, setAdults] = useState(1);
+const [children, setChildren] = useState(0);
+const [infants, setInfants] = useState(0);
+const [dogs, setDogs] = useState(0);
+const [dogBreeds, setDogBreeds] = useState("");
+const [otherPets, setOtherPets] = useState(0);
+const [otherPetTypes, setOtherPetTypes] = useState("");
+const [petNotes, setPetNotes] = useState("");
 
   const [calendarDates, setCalendarDates] = useState<
     Record<string, CalendarDate>
