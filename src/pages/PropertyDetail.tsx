@@ -2445,6 +2445,100 @@ const fg = selected
   </section>
 )}
 
+{/* WHO'S COMING? */}
+<section
+  style={{
+    marginTop: 20,
+    padding: 15,
+    border: "1px solid #e1ebe0",
+    borderRadius: 12,
+    background: "#fff",
+  }}
+>
+  <h3 style={{ margin: "0 0 12px", fontSize: 15, color: "#203128" }}>
+    Who's coming?
+  </h3>
+
+  {[
+    ["Adults", adults, setAdults],
+    ["Children", children, setChildren],
+    ["Infants", infants, setInfants],
+    ["Dogs", dogs, setDogs],
+    ["Other pets", otherPets, setOtherPets],
+  ].map(([label, value, setter]: any) => (
+    <label
+      key={label}
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginBottom: 12,
+        color: "#405448",
+        fontSize: 14,
+      }}
+    >
+      {label}
+      <input
+        type="number"
+        min="0"
+        max="20"
+        value={value}
+        onChange={(event) => setter(Math.max(0, Number(event.target.value)))}
+        style={{
+          width: 65,
+          padding: 8,
+          border: "1px solid #dce4dc",
+          borderRadius: 8,
+        }}
+      />
+    </label>
+  ))}
+
+  {dogs > 0 && (
+    <label style={{ display: "block", marginBottom: 12, fontSize: 14 }}>
+      Dog breed(s)
+      <input
+        type="text"
+        value={dogBreeds}
+        onChange={(event) => setDogBreeds(event.target.value)}
+        placeholder="Enter dog breed(s)"
+        style={{ width: "100%", boxSizing: "border-box", padding: 10, marginTop: 6 }}
+      />
+    </label>
+  )}
+
+  {otherPets > 0 && (
+    <label style={{ display: "block", marginBottom: 12, fontSize: 14 }}>
+      Other pet type(s)
+      <input
+        type="text"
+        value={otherPetTypes}
+        onChange={(event) => setOtherPetTypes(event.target.value)}
+        placeholder="e.g. cats, rabbits"
+        style={{ width: "100%", boxSizing: "border-box", padding: 10, marginTop: 6 }}
+      />
+    </label>
+  )}
+
+  <label style={{ display: "block", fontSize: 14 }}>
+    Pet notes (optional)
+    <textarea
+      value={petNotes}
+      onChange={(event) => setPetNotes(event.target.value)}
+      placeholder="Any useful details about your pets?"
+      rows={3}
+      style={{
+        width: "100%",
+        boxSizing: "border-box",
+        padding: 10,
+        marginTop: 6,
+        border: "1px solid #dce4dc",
+        borderRadius: 8,
+      }}
+    />
+  </label>
+</section>
+              
 {bookingMessage && (
   <p
     role="status"
