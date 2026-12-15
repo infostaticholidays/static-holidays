@@ -5,7 +5,7 @@ import { supabase } from "../lib/supabase";
 type Booking = {
   id: string;
   property_id: string;
-    guest_id: string | null;
+  guest_id: string | null;
   owner_id?: string | null;
   check_in: string;
   check_out: string;
@@ -13,6 +13,14 @@ type Booking = {
   booking_status: string | null;
   created_at: string;
   response_deadline: string | null;
+  adults: number | null;
+  children: number | null;
+  infants: number | null;
+  dogs: number | null;
+  dog_breeds: string | null;
+  other_pets: number | null;
+  other_pet_types: string | null;
+  pet_notes: string | null;
 };
 
 type Property = {
