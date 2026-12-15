@@ -1918,7 +1918,7 @@ const guests = p?.max_guests ?? p?.sleeps ?? p?.guests;
         </section>
 
             {/* REVIEWS */}
-        <section style={{ ...cardStyle, marginBottom: 28 }}>
+        <section id="my-reviews" style={{ ...cardStyle, marginBottom: 28, scrollMarginTop: 25 }}>
           <div style={{ marginBottom: 20 }}>
             <p
               style={{
