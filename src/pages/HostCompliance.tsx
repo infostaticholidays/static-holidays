@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -15,54 +14,6 @@ const requiredDocs = [
     title: "Proof of Address",
     description: "A recent document showing your residential address.",
     category: "Owner verification",
-  },
-  {
-    type: "ownership",
-    title: "Proof of Ownership",
-    description: "Evidence that you own the property or are authorised to let it.",
-    category: "Owner verification",
-  },
-  {
-    type: "public_liability",
-    title: "Public Liability Insurance (£2m)",
-    description: "Upload your current public liability insurance certificate.",
-    category: "Insurance",
-  },
-  {
-    type: "holiday_insurance",
-    title: "Holiday Let Insurance",
-    description: "Upload your holiday property insurance documents.",
-    category: "Insurance",
-  },
-  {
-    type: "gas_safety",
-    title: "Gas Safety Certificate (CP12)",
-    description: "Upload the current gas safety certificate, if applicable.",
-    category: "Safety certificates",
-  },
-  {
-    type: "eicr",
-    title: "Electrical Installation Condition Report (EICR)",
-    description: "Upload your current electrical safety report.",
-    category: "Safety certificates",
-  },
-  {
-    type: "pat",
-    title: "PAT Testing",
-    description: "Upload your portable appliance testing records, where applicable.",
-    category: "Safety certificates",
-  },
-  {
-    type: "fire_safety",
-    title: "Fire Risk Assessment",
-    description: "Upload the relevant fire risk assessment for your property.",
-    category: "Safety certificates",
-  },
-  {
-    type: "smoke_alarm",
-    title: "Smoke and CO Alarm Evidence",
-    description: "Provide evidence of the required smoke and carbon monoxide alarms.",
-    category: "Safety certificates",
   },
 ];
 
@@ -195,7 +146,6 @@ export default function HostCompliance() {
       });
 
     if (insertError) {
-      // Clean up the newly uploaded file if its database record failed.
       await supabase.storage.from("host-documents").remove([filePath]);
       setPageError(
         `The file uploaded, but the submission could not be saved: ${insertError.message}`
@@ -214,8 +164,7 @@ export default function HostCompliance() {
     setUploadingType(null);
   }
 
-  // Documents are ordered newest first. Use only the latest submission
-  // for each document type when showing the host's current status.
+  // Use only the latest submission for each document type.
   const latestByType = new Map<string, HostDocument>();
 
   for (const document of documents) {
@@ -252,18 +201,8 @@ export default function HostCompliance() {
   const groupedDocuments = [
     {
       title: "Owner verification",
-      description: "Help us verify your identity and connection to the property.",
+      description: "Help us verify your identity and residential address.",
       icon: "01",
-    },
-    {
-      title: "Insurance",
-      description: "Provide the insurance documents required for your holiday let.",
-      icon: "02",
-    },
-    {
-      title: "Safety certificates",
-      description: "Keep the relevant property safety records together in one place.",
-      icon: "03",
     },
   ];
 
@@ -277,7 +216,7 @@ export default function HostCompliance() {
 
   return (
     <main style={styles.page}>
-          <header style={styles.header}>
+      <header style={styles.header}>
         <button
           type="button"
           onClick={() => navigate("/dashboard")}
@@ -303,20 +242,21 @@ export default function HostCompliance() {
           <div style={styles.brandMark}>SH</div>
           <div>
             <div style={styles.brandName}>STATIC HOLIDAYS</div>
-            <div style={styles.brandSubtitle}>HOST COMPLIANCE CENTRE</div>
+            <div style={styles.brandSubtitle}>
+              OWNER DETAILS &amp; VERIFICATION
+            </div>
           </div>
         </div>
 
         <div style={styles.headerContent}>
-          <span style={styles.eyebrow}>YOUR HOST ACCOUNT</span>
+          <span style={styles.eyebrow}>YOUR OWNER ACCOUNT</span>
           <h1 style={styles.mainTitle}>
             {profile?.full_name
               ? `Hello, ${profile.full_name}`
               : "Your Compliance Centre"}
           </h1>
           <p style={styles.headerText}>
-            Manage your documents, track their progress and see exactly what
-            needs your attention.
+            Manage your personal identity documents and track their verification status.
           </p>
         </div>
 
@@ -364,7 +304,7 @@ export default function HostCompliance() {
           <span style={styles.eyebrow}>YOUR PROGRESS</span>
           <h2 style={styles.sectionTitle}>Your documents at a glance</h2>
           <p style={styles.mutedText}>
-            Upload each required document and check its latest review status below.
+            Upload your personal verification documents and check their latest review status below.
           </p>
         </section>
 
@@ -428,12 +368,12 @@ export default function HostCompliance() {
             </strong>
             <p style={styles.overallText}>
               {allApproved
-                ? "Your listed documents have been approved. Keep them up to date as needed."
+                ? "Your personal verification documents have been approved. Keep them up to date as needed."
                 : rejectedCount > 0
                   ? "Read the feedback on each declined document and upload a corrected replacement."
                   : uploadedCount === requiredDocs.length
                     ? "Thank you. Check back here for updates from the compliance team."
-                    : "Upload the remaining documents below. Each item explains what to provide."}
+                    : "Upload the remaining personal documents below."}
             </p>
           </div>
         </section>
@@ -442,7 +382,7 @@ export default function HostCompliance() {
           <div style={styles.checklistHeading}>
             <div>
               <span style={styles.eyebrow}>DOCUMENT CHECKLIST</span>
-              <h2 style={styles.sectionTitle}>What we need from you</h2>
+              <h2 style={styles.sectionTitle}>Your personal documents</h2>
             </div>
             <span style={styles.countPill}>
               {approvedCount} of {requiredDocs.length} approved
@@ -593,16 +533,17 @@ export default function HostCompliance() {
           <div>
             <h3 style={styles.helpTitle}>Need help with a document?</h3>
             <p style={styles.helpText}>
-              If you are unsure what to upload or how to correct a declined
-              document, contact the Static Holidays compliance team before
-              submitting it again.
+              If you are unsure what personal verification document to upload or how to correct a declined document, contact the Static Holidays compliance team before submitting it again. Property certificates and insurance documents are managed separately on each property.
             </p>
           </div>
         </section>
 
         <footer style={styles.footer}>
           <strong>STATIC HOLIDAYS</strong>
-          <p>Thank you for helping us maintain a trusted holiday platform.</p>
+          <p>
+            Thank you for helping us maintain a trusted holiday platform. Your
+            property documents are managed separately against each property.
+          </p>
           <button
             type="button"
             style={styles.refreshButton}
@@ -615,7 +556,6 @@ export default function HostCompliance() {
     </main>
   );
 }
-
 const styles: Record<string, React.CSSProperties> = {
   page: {
     minHeight: "100vh",
