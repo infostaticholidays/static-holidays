@@ -430,7 +430,17 @@ export default function MyProperties() {
                           }}>
                             Optional Extras
                           </Link>
-
+<Link to={`/property-submission?propertyId=${property.id}`} style={{
+  padding: "11px 14px",
+  background: "#e7f2e8",
+  color: "#17643b",
+  border: "1px solid #dce7de",
+  borderRadius: "10px",
+  textDecoration: "none",
+  fontWeight: 700,
+}}>
+  Documents
+</Link>
                           <Link to={`/property/${property.id}`} style={{
                             padding: "11px 14px",
                             background: "#ffffff",
