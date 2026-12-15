@@ -129,6 +129,7 @@ function latestDocument(
 
 export default function PropertySubmission() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [userId, setUserId] = useState("");
   const [properties, setProperties] = useState<Property[]>([]);
