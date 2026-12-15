@@ -917,23 +917,30 @@ const freshBookingTotal = freshTotal + selectedExtrasTotal;
         : null;
 
       // Create one booking record.
-      const { data: newBooking, error: insertError } = await supabase
-        .from("bookings")
-        .insert({
-          property_id: property.id,
-          owner_id: property.owner_id,
-          guest_id: user.id,
-          check_in: startDate,
-          check_out: endDate,
-        total_price: Number(freshBookingTotal.toFixed(2)),
-          deposit_amount: bookingDeposit,
-          status: "pending",
-          booking_status: "pending",
-          response_deadline: responseDeadline,
-        })
-        
-        .select("id")
-        .single();
+    const { data: newBooking, error: insertError } = await supabase
+  .from("bookings")
+  .insert({
+    property_id: property.id,
+    owner_id: property.owner_id,
+    guest_id: user.id,
+    check_in: startDate,
+    check_out: endDate,
+    total_price: Number(freshBookingTotal.toFixed(2)),
+    deposit_amount: bookingDeposit,
+    status: "pending",
+    booking_status: "pending",
+    response_deadline: responseDeadline,
+    adults,
+    children,
+    infants,
+    dogs,
+    dog_breeds: dogs > 0 ? dogBreeds.trim() || null : null,
+    other_pets: otherPets,
+    other_pet_types: otherPets > 0 ? otherPetTypes.trim() || null : null,
+    pet_notes: petNotes.trim() || null,
+  })
+  .select("id")
+  .single();
       if (insertError) {
         if (insertError.code === "42501") {
           showError(
