@@ -235,7 +235,7 @@ if (matchingProperty) {
     return () => {
       cancelled = true;
     };
-  }, [navigate]);
+ }, [navigate, searchParams]);
 
   useEffect(() => {
     let cancelled = false;
