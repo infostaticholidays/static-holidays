@@ -37,8 +37,9 @@ export default function AdminDocumentReview() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loadingDocs, setLoadingDocs] = useState(false);
-const [expiryDates, setExpiryDates] = useState<Record<string, string>>({});
-const [savingExpiryId, setSavingExpiryId] = useState<string | null>(null);
+  const [expiryDates, setExpiryDates] = useState<Record<string, string>>({});
+  const [savingExpiryId, setSavingExpiryId] = useState<string | null>(null);
+
   const loadDocuments = useCallback(async () => {
     setLoadingDocs(true);
     setError("");
@@ -152,7 +153,9 @@ const [savingExpiryId, setSavingExpiryId] = useState<string | null>(null);
     if (newWindow) {
       newWindow.location.href = data.signedUrl;
     } else {
-      setError("Your browser blocked the document window. Please allow pop-ups and try again.");
+      setError(
+        "Your browser blocked the document window. Please allow pop-ups and try again."
+      );
     }
   }
 
@@ -160,32 +163,6 @@ const [savingExpiryId, setSavingExpiryId] = useState<string | null>(null);
     doc: GuestDocument,
     decision: "approved" | "rejected"
   ) {
-    async function saveExpiryDate(doc: HostDocument) {
-  const expiryDate = expiryDates[doc.id] ?? doc.expiry_date ?? "";
-
-  setSavingExpiryId(doc.id);
-  setError("");
-  setMessage("");
-
-  const { error: updateError } = await supabase
-    .from("host_documents")
-    .update({ expiry_date: expiryDate || null })
-    .eq("id", doc.id);
-
-  if (updateError) {
-    setError(`Could not save expiry date: ${updateError.message}`);
-  } else {
-    setMessage("Document expiry date saved.");
-    await loadDocuments();
-  }
-
-  setSavingExpiryId(null);
-}
-
-async function reviewHost(
-  doc: HostDocument,
-  decision: "approved" | "rejected"
-) {
     const notes = window.prompt(
       decision === "approved"
         ? "Optional review notes:"
@@ -224,6 +201,28 @@ async function reviewHost(
     } finally {
       setBusyId(null);
     }
+  }
+
+  async function saveExpiryDate(doc: HostDocument) {
+    const expiryDate = expiryDates[doc.id] ?? doc.expiry_date ?? "";
+
+    setSavingExpiryId(doc.id);
+    setError("");
+    setMessage("");
+
+    const { error: updateError } = await supabase
+      .from("host_documents")
+      .update({ expiry_date: expiryDate || null })
+      .eq("id", doc.id);
+
+    if (updateError) {
+      setError(`Could not save expiry date: ${updateError.message}`);
+    } else {
+      setMessage("Document expiry date saved.");
+      await loadDocuments();
+    }
+
+    setSavingExpiryId(null);
   }
 
   async function reviewHost(
@@ -432,21 +431,22 @@ async function reviewHost(
             {loadingDocs ? "Refreshing..." : "↻ Refresh documents"}
           </button>
         </div>
+
         <a
-  href="/admin/finance"
-  style={{
-    display: "inline-block",
-    margin: "16px 0",
-    padding: "12px 18px",
-    background: "#176b50",
-    color: "#ffffff",
-    borderRadius: "10px",
-    textDecoration: "none",
-    fontWeight: 600,
-  }}
->
-  💷 Finance & Monthly Accounts
-</a>
+          href="/admin/finance"
+          style={{
+            display: "inline-block",
+            margin: "16px 0",
+            padding: "12px 18px",
+            background: "#176b50",
+            color: "#ffffff",
+            borderRadius: "10px",
+            textDecoration: "none",
+            fontWeight: 600,
+          }}
+        >
+          💷 Finance & Monthly Accounts
+        </a>
 
         <section className="admin-stats">
           <div className="admin-stat">
@@ -503,6 +503,7 @@ async function reviewHost(
               Guest IDs
               <span className="admin-tab-count">{guestDocs.length}</span>
             </button>
+
             <button
               className={`admin-tab ${section === "hosts" ? "active" : ""}`}
               onClick={() => setSection("hosts")}
@@ -525,7 +526,9 @@ async function reviewHost(
                     <div className="admin-empty-title">
                       All guest IDs reviewed
                     </div>
-                    <div>There are no guest identity submissions awaiting review.</div>
+                    <div>
+                      There are no guest identity submissions awaiting review.
+                    </div>
                   </div>
                 )}
 
@@ -573,6 +576,7 @@ async function reviewHost(
                       >
                         ↗ View private document
                       </button>
+
                       <button
                         className="admin-button admin-approve"
                         disabled={busyId === doc.id}
@@ -580,6 +584,7 @@ async function reviewHost(
                       >
                         {busyId === doc.id ? "Processing..." : "✓ Approve"}
                       </button>
+
                       <button
                         className="admin-button admin-reject"
                         disabled={busyId === doc.id}
@@ -603,7 +608,9 @@ async function reviewHost(
                     <div className="admin-empty-title">
                       All host documents reviewed
                     </div>
-                    <div>There are no host documents awaiting review.</div>
+                    <div>
+                      There are no host documents awaiting review.
+                    </div>
                   </div>
                 )}
 
@@ -627,63 +634,81 @@ async function reviewHost(
                         <div className="admin-detail-label">Host user ID</div>
                         <div className="admin-detail-value">{doc.host_id}</div>
                       </div>
+
                       <div>
                         <div className="admin-detail-label">Uploaded</div>
                         <div className="admin-detail-value">
                           {dateLabel(doc.uploaded_at)}
                         </div>
                       </div>
+
                       <div>
                         <div className="admin-detail-label">Expiry date</div>
                         <div className="admin-detail-value">
                           {dateLabel(doc.expiry_date)}
                         </div>
                       </div>
+
                       <div>
-                        <div className="admin-detail-label">Document status</div>
-                        <div className="admin-detail-value">Awaiting review</div>
+                        <div className="admin-detail-label">
+                          Document status
+                        </div>
+                        <div className="admin-detail-value">
+                          Awaiting review
+                        </div>
                       </div>
-                  </div>
+                    </div>
 
-<div style={{
-  display: "flex",
-  flexWrap: "wrap",
-  gap: "10px",
-  alignItems: "end",
-  margin: "15px 0",
-}}>
-  <label style={{ flex: "1", minWidth: "200px", fontSize: "12px", fontWeight: 700 }}>
-    Document expiry date
-    <input
-      type="date"
-      value={expiryDates[doc.id] ?? doc.expiry_date ?? ""}
-      onChange={(e) =>
-        setExpiryDates((current) => ({
-          ...current,
-          [doc.id]: e.target.value,
-        }))
-      }
-      style={{
-        display: "block",
-        width: "100%",
-        padding: "11px",
-        marginTop: "7px",
-        border: "1px solid #d5e0da",
-        borderRadius: "9px",
-      }}
-    />
-  </label>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "10px",
+                        alignItems: "end",
+                        margin: "15px 0",
+                      }}
+                    >
+                      <label
+                        style={{
+                          flex: "1",
+                          minWidth: "200px",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                        }}
+                      >
+                        Document expiry date
+                        <input
+                          type="date"
+                          value={expiryDates[doc.id] ?? doc.expiry_date ?? ""}
+                          onChange={(e) =>
+                            setExpiryDates((current) => ({
+                              ...current,
+                              [doc.id]: e.target.value,
+                            }))
+                          }
+                          style={{
+                            display: "block",
+                            width: "100%",
+                            padding: "11px",
+                            marginTop: "7px",
+                            border: "1px solid #d5e0da",
+                            borderRadius: "9px",
+                          }}
+                        />
+                      </label>
 
-  <button
-    className="admin-button admin-view"
-    disabled={savingExpiryId === doc.id}
-    onClick={() => saveExpiryDate(doc)}
-  >
-    {savingExpiryId === doc.id ? "Saving..." : "Save expiry date"}
-  </button>
-</div>
+                      <button
+                        className="admin-button admin-view"
+                        disabled={savingExpiryId === doc.id}
+                        onClick={() => saveExpiryDate(doc)}
+                      >
+                        {savingExpiryId === doc.id
+                          ? "Saving..."
+                          : "Save expiry date"}
+                      </button>
+                    </div>
 
-{doc.notes && (
+                    {doc.notes && (
                       <p className="admin-note">Notes: {doc.notes}</p>
                     )}
 
@@ -736,3 +761,4 @@ async function reviewHost(
     </main>
   );
 }
+
