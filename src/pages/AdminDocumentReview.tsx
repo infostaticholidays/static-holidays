@@ -643,9 +643,47 @@ async function reviewHost(
                         <div className="admin-detail-label">Document status</div>
                         <div className="admin-detail-value">Awaiting review</div>
                       </div>
-                    </div>
+                  </div>
 
-                    {doc.notes && (
+<div style={{
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "10px",
+  alignItems: "end",
+  margin: "15px 0",
+}}>
+  <label style={{ flex: "1", minWidth: "200px", fontSize: "12px", fontWeight: 700 }}>
+    Document expiry date
+    <input
+      type="date"
+      value={expiryDates[doc.id] ?? doc.expiry_date ?? ""}
+      onChange={(e) =>
+        setExpiryDates((current) => ({
+          ...current,
+          [doc.id]: e.target.value,
+        }))
+      }
+      style={{
+        display: "block",
+        width: "100%",
+        padding: "11px",
+        marginTop: "7px",
+        border: "1px solid #d5e0da",
+        borderRadius: "9px",
+      }}
+    />
+  </label>
+
+  <button
+    className="admin-button admin-view"
+    disabled={savingExpiryId === doc.id}
+    onClick={() => saveExpiryDate(doc)}
+  >
+    {savingExpiryId === doc.id ? "Saving..." : "Save expiry date"}
+  </button>
+</div>
+
+{doc.notes && (
                       <p className="admin-note">Notes: {doc.notes}</p>
                     )}
 
