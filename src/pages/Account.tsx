@@ -919,7 +919,7 @@ const averageRating =
         </div>
 
         {/* NEXT TRIP */}
-        <section style={{ ...cardStyle, marginBottom: 26 }}>
+        <section id="upcoming-trips" style={{ ...cardStyle, marginBottom: 26, scrollMarginTop: 25 }}>
           <div
             style={{
               display: "flex",
