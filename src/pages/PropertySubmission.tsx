@@ -215,6 +215,16 @@ export default function PropertySubmission() {
         setError(propertyError.message);
       } else {
         setProperties((data || []) as Property[]);
+        const requestedPropertyId = searchParams.get("propertyId");
+const matchingProperty = (data || []).find(
+  (property: Property) => property.id === requestedPropertyId
+);
+
+if (matchingProperty) {
+  setSelectedPropertyId(matchingProperty.id);
+  setGasInstalled(matchingProperty.has_gas_supply ?? null);
+  setPatApplicable(matchingProperty.pat_testing_applicable ?? null);
+}
       }
 
       setChecking(false);
